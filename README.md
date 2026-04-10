@@ -26,15 +26,15 @@ Follow these steps to set up the project locally on your machine.
 
 ### Prerequisites
 
-- **Node.js:** (LTS version recommended, e.g., 18.x or 20.x) - Download from [nodejs.org](https://nodejs.org/).
-- **npm:** (Comes with Node.js) or Yarn.
-- **MongoDB:**
-  - **Local Installation:** Install MongoDB Community Server - Follow instructions on [mongodb.com](https://www.mongodb.com/try/download/community).
-  - **MongoDB Atlas:** Alternatively, you can use a cloud-hosted MongoDB Atlas cluster.
+- _Node.js:_ (LTS version recommended, e.g., 18.x or 20.x) - Download from [nodejs.org](https://nodejs.org/).
+- _npm:_ (Comes with Node.js) or Yarn.
+- _MongoDB:_
+  - _Local Installation:_ Install MongoDB Community Server - Follow instructions on [mongodb.com](https://www.mongodb.com/try/download/community).
+  - _MongoDB Atlas:_ Alternatively, you can use a cloud-hosted MongoDB Atlas cluster.
 
 ### Steps
 
-1.  **Clone the repository:**
+1.  _Clone the repository:_
 
     ```bash
     git clone https://github.com/your-username/mint-navigator.git
@@ -43,7 +43,7 @@ Follow these steps to set up the project locally on your machine.
 
     (Replace `your-username` with your actual GitHub username)
 
-2.  **Set up Environment Variables:**
+2.  _Set up Environment Variables:_
     This project requires environment variables for configuration (e.g., database connection strings, API keys).
     - You will find an `.env.example` file in the root of the project (and potentially in `client/` and `server/` sub-folders if your project is structured that way).
     - Create a new file named `.env` in the same directory as `.env.example`.
@@ -80,7 +80,7 @@ Follow these steps to set up the project locally on your machine.
 
     _(Adjust `client` and `server` folder names if yours are different. If you have a single `package.json` at the root, simply run `npm install` in the root directory.)_
 
-4.  **Run the Project:**
+4.  _Run the Project:_
 
     **If you need to start frontend and backend separately (common for MERN):**
 
