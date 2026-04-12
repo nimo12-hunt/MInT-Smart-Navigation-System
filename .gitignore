@@ -16,10 +16,12 @@ yarn-error.log*
 *.log
 
 # Vite-specific
+
 .vite/
 .vscode/
 
 # Editor directories and files
+
 .idea/
 .vs/
 *.suo
@@ -29,7 +31,7 @@ yarn-error.log*
 *.bak
 *.pyc
 *.swp
-*~
+*
 .cache/
 .nyc_output/
 coverage/

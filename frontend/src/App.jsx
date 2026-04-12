@@ -45,7 +45,7 @@ function App() {
   return (
     <LanguageProvider>
       {" "}
-      {/* 1. WRAP THE ENTIRE APP HERE */}
+      {/* 1. WRAP THE ENTIRE APP HERE and how we use it bro */}
       <BrowserRouter>
         <Routes>
           {/* Public routes */}
