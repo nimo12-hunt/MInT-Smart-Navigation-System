@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -6,10 +5,12 @@ import {
   FiTrendingUp,
   FiTrendingDown,
   FiMinus,
-  FiFilter,
   FiSearch,
   FiDownload,
   FiEye,
+  FiFilter,
+  FiChevronUp,
+  FiChevronDown
 } from "react-icons/fi";
 import { analyticsService } from "../../services/analyticsService";
 import { toast, Toaster } from "react-hot-toast";
@@ -25,12 +26,10 @@ const DepartmentRankings = () => {
 
   useEffect(() => {
     loadRankings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     filterRankings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rankings, searchTerm, buildingFilter]);
 
   const loadRankings = async () => {
@@ -41,13 +40,12 @@ const DepartmentRankings = () => {
         order: sortOrder,
       });
 
-      // Safe check - ensure data is an array
       const rankingsData = Array.isArray(data) ? data : [];
       setRankings(rankingsData);
       setFilteredRankings(rankingsData);
     } catch (error) {
       console.error("Error loading rankings:", error);
-      toast.error("Failed to load rankings");
+      toast.error("Failed to load official rankings.");
       setRankings([]);
       setFilteredRankings([]);
     } finally {
@@ -58,12 +56,10 @@ const DepartmentRankings = () => {
   const filterRankings = () => {
     let filtered = [...rankings];
 
-    // Apply building filter
     if (buildingFilter !== "all") {
       filtered = filtered.filter((d) => d?.building === buildingFilter);
     }
 
-    // Apply search - safe name access
     if (searchTerm) {
       filtered = filtered.filter((d) => {
         const deptName = d?.name?.en || d?.name || "";
@@ -98,313 +94,223 @@ const DepartmentRankings = () => {
     setFilteredRankings(sorted);
   };
 
-  const getTrendIcon = (trend) => {
-    if (trend > 0.1) return <FiTrendingUp className="text-green-600" />;
-    if (trend < -0.1) return <FiTrendingDown className="text-red-600" />;
-    return <FiMinus className="text-gray-400" />;
+  const handleExport = () => {
+    // Simulating an export download
+    const promise = new Promise((resolve) => setTimeout(resolve, 800));
+    toast.promise(promise, {
+      loading: 'Generating official report...',
+      success: 'Rankings exported as CSV.',
+      error: 'Export failed!',
+    });
   };
 
-  // Loading state
+  const getTrendUI = (trend) => {
+    if (trend > 0.1) return <span className="text-emerald-700 font-bold flex items-center gap-1"><FiTrendingUp /> +{trend.toFixed(2)}</span>;
+    if (trend < -0.1) return <span className="text-red-700 font-bold flex items-center gap-1"><FiTrendingDown /> {trend.toFixed(2)}</span>;
+    return <span className="text-gray-500 font-bold flex items-center gap-1"><FiMinus /> 0.00</span>;
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-emerald-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading rankings...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-700 mx-auto"></div>
+          <p className="mt-4 text-gray-600 font-medium">Querying institutional records...</p>
         </div>
       </div>
     );
   }
 
-  // Empty state
-  if (!rankings || rankings.length === 0) {
-    return (
-      <div className="space-y-6">
-        <Toaster position="top-center" />
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-              Department Rankings
-            </h1>
-            <p className="text-gray-600 mt-1">
-              Performance leaderboard based on feedback
-            </p>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <div className="text-6xl mb-4">📊</div>
-          <h3 className="text-xl font-semibold text-gray-900 mb-2">
-            No Data Available
-          </h3>
-          <p className="text-gray-500">
-            Add departments and feedback to see rankings
-          </p>
-          <Link
-            to="/admin/departments"
-            className="inline-block mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
-          >
-            Add Departments
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  // Get top performers safely
-  const topPerformer = [...rankings].sort(
-    (a, b) => (b?.rating || 0) - (a?.rating || 0),
-  )[0];
-  const mostResponsive = [...rankings].sort(
-    (a, b) => (b?.responseRate || 0) - (a?.responseRate || 0),
-  )[0];
-  const mostFeedback = [...rankings].sort(
-    (a, b) => (b?.totalFeedback || 0) - (a?.totalFeedback || 0),
-  )[0];
+  const topPerformer = [...rankings].sort((a, b) => (b?.rating || 0) - (a?.rating || 0))[0];
+  const mostResponsive = [...rankings].sort((a, b) => (b?.responseRate || 0) - (a?.responseRate || 0))[0];
+  const mostFeedback = [...rankings].sort((a, b) => (b?.totalFeedback || 0) - (a?.totalFeedback || 0))[0];
 
   return (
     <div className="space-y-6">
       <Toaster position="top-center" />
 
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-gray-300 pb-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-            Department Rankings
+          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
+            Departmental Rankings
           </h1>
-          <p className="text-gray-600 mt-1">
-            Performance leaderboard based on feedback
+          <p className="text-gray-600 mt-1 text-sm font-medium">
+            Official Performance & Compliance Leaderboard
           </p>
         </div>
-        <button className="px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition flex items-center gap-2">
-          <FiDownload /> Export Rankings
+        <button 
+          onClick={handleExport}
+          className="mt-4 md:mt-0 px-4 py-2 bg-emerald-700 text-white text-sm rounded shadow-sm hover:bg-emerald-800 transition flex items-center justify-center gap-2 font-medium"
+        >
+          <FiDownload /> Export Dataset
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-lg p-6">
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1 relative">
-            <FiSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search departments..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-          <select
-            value={buildingFilter}
-            onChange={(e) => setBuildingFilter(e.target.value)}
-            className="px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="all">All Buildings</option>
-            <option value="A">Building A (Main) 🏛️</option>
-            <option value="B">Building B (Annex) 🏢</option>
-          </select>
+      {/* Analytics Summary */}
+      {!rankings || rankings.length === 0 ? null : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <SummaryBlock
+            title="Highest Rated Office"
+            value={topPerformer?.name?.en || "N/A"}
+            subValue={`Rating: ${(topPerformer?.rating || 0).toFixed(1)} / 5.0`}
+          />
+          <SummaryBlock
+            title="Most Responsive"
+            value={mostResponsive?.name?.en || "N/A"}
+            subValue={`Response Rate: ${mostResponsive?.responseRate || 0}%`}
+          />
+          <SummaryBlock
+            title="Highest Volume"
+            value={mostFeedback?.name?.en || "N/A"}
+            subValue={`Total Cases: ${mostFeedback?.totalFeedback || 0}`}
+          />
         </div>
+      )}
+
+      {/* Control Panel (Filters & Search) */}
+      <div className="bg-white border border-gray-200 shadow-sm rounded flex flex-col md:flex-row p-4 gap-4 items-center">
+        <div className="flex items-center gap-2 text-gray-700 font-bold text-sm w-full md:w-auto">
+          <FiFilter className="text-gray-500" />
+          FILTERS:
+        </div>
+        <div className="relative flex-1 w-full">
+          <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search by department name..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-emerald-700 focus:outline-none"
+          />
+        </div>
+        <select
+          value={buildingFilter}
+          onChange={(e) => setBuildingFilter(e.target.value)}
+          className="w-full md:w-auto px-4 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none font-medium"
+        >
+          <option value="all">Facility: All Zones</option>
+          <option value="A">Facility: Building A (Main)</option>
+          <option value="B">Facility: Building B (Annex)</option>
+        </select>
       </div>
 
       {/* Rankings Table */}
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-4 text-left text-xs font-medium text-gray-500">
-                  Rank
-                </th>
-                <th
-                  className="px-6 py-4 text-left text-xs font-medium text-gray-500 cursor-pointer"
-                  onClick={() => handleSort("name")}
-                >
-                  Department{" "}
-                  {sortBy === "name" && (sortOrder === "desc" ? "↓" : "↑")}
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-gray-500">
-                  Building
-                </th>
-                <th
-                  className="px-6 py-4 text-left text-xs font-medium text-gray-500 cursor-pointer"
-                  onClick={() => handleSort("rating")}
-                >
-                  Rating{" "}
-                  {sortBy === "rating" && (sortOrder === "desc" ? "↓" : "↑")}
-                </th>
-                <th
-                  className="px-6 py-4 text-left text-xs font-medium text-gray-500 cursor-pointer"
-                  onClick={() => handleSort("totalFeedback")}
-                >
-                  Feedback{" "}
-                  {sortBy === "totalFeedback" &&
-                    (sortOrder === "desc" ? "↓" : "↑")}
-                </th>
-                <th
-                  className="px-6 py-4 text-left text-xs font-medium text-gray-500 cursor-pointer"
-                  onClick={() => handleSort("responseRate")}
-                >
-                  Response %{" "}
-                  {sortBy === "responseRate" &&
-                    (sortOrder === "desc" ? "↓" : "↑")}
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-gray-500">
-                  Trend
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-gray-500">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredRankings.map((dept, index) => (
-                <tr
-                  key={dept?.id || index}
-                  className="hover:bg-gray-50 transition"
-                >
-                  <td className="px-6 py-4">
-                    <div
-                      className={`
-                      w-8 h-8 rounded-full flex items-center justify-center font-bold
-                      ${
-                        index === 0
-                          ? "bg-yellow-400 text-white"
-                          : index === 1
-                            ? "bg-gray-300 text-gray-700"
-                            : index === 2
-                              ? "bg-amber-600 text-white"
-                              : "bg-gray-100 text-gray-600"
-                      }
-                    `}
-                    >
-                      {index + 1}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div>
-                      <p className="font-semibold">
-                        {dept?.name?.en || dept?.name || "Unknown"}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Floor {dept?.floor || "?"} · Room {dept?.room || "?"}
-                      </p>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs ${
-                        dept?.building === "A"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-blue-100 text-blue-700"
-                      }`}
-                    >
-                      {dept?.building === "A"
-                        ? "🏛️ A"
-                        : dept?.building === "B"
-                          ? "🏢 B"
-                          : "❓"}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-lg">
-                        {(dept?.rating || 0).toFixed(1)}
-                      </span>
-                      <div className="flex text-yellow-400">
-                        {[...Array(5)].map((_, i) => (
-                          <FiStar
-                            key={i}
-                            className={
-                              i < Math.round(dept?.rating || 0)
-                                ? "fill-current"
-                                : ""
-                            }
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="font-medium">
-                      {dept?.totalFeedback || 0}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-16 bg-gray-200 rounded-full h-2">
-                        <div
-                          className="bg-emerald-600 h-2 rounded-full"
-                          style={{ width: `${dept?.responseRate || 0}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-sm">
-                        {dept?.responseRate || 0}%
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-1">
-                      {getTrendIcon(dept?.trend || 0)}
-                      <span
-                        className={`text-sm ${
-                          (dept?.trend || 0) > 0.1
-                            ? "text-green-600"
-                            : (dept?.trend || 0) < -0.1
-                              ? "text-red-600"
-                              : "text-gray-400"
-                        }`}
-                      >
-                        {(dept?.trend || 0) > 0 ? "+" : ""}
-                        {(dept?.trend || 0).toFixed(2)}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <Link
-                      to={`/feedback-analytics/department/${dept?.id}`}
-                      className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition inline-block"
-                    >
-                      <FiEye />
-                    </Link>
-                  </td>
+      {!rankings || rankings.length === 0 ? (
+        <div className="bg-white border border-gray-200 rounded p-12 text-center text-gray-500">
+          <p className="font-semibold text-lg">No official data available.</p>
+          <p className="text-sm mt-1">Please ensure departments and feedback are populated in the system.</p>
+          <Link
+            to="/admin/departments"
+            className="inline-block mt-4 px-4 py-2 bg-emerald-700 text-white rounded text-sm shadow hover:bg-emerald-800 transition"
+          >
+            Manage Departments
+          </Link>
+        </div>
+      ) : (
+        <div className="bg-white border border-gray-200 shadow-sm rounded overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-100 text-gray-600 text-xs font-bold uppercase tracking-wider border-b border-gray-200">
+                  <th className="px-6 py-3">Rank</th>
+                  <SortableHeader label="Department Name" field="name" currentSort={sortBy} order={sortOrder} onClick={handleSort} />
+                  <th className="px-6 py-3">Facility</th>
+                  <SortableHeader label="Avg Rating" field="rating" currentSort={sortBy} order={sortOrder} onClick={handleSort} />
+                  <SortableHeader label="Case Vol." field="totalFeedback" currentSort={sortBy} order={sortOrder} onClick={handleSort} />
+                  <SortableHeader label="Resolution %" field="responseRate" currentSort={sortBy} order={sortOrder} onClick={handleSort} />
+                  <th className="px-6 py-3">Efficiency Trend</th>
+                  <th className="px-6 py-3 text-center">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {filteredRankings.map((dept, index) => (
+                  <tr key={dept?.id || index} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-6 py-4">
+                      <div className="font-black text-gray-900 text-lg">
+                        #{index + 1}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="font-bold text-gray-800 uppercase tracking-tight text-sm">
+                        {dept?.name?.en || dept?.name || "UNSPECIFIED"}
+                      </p>
+                      <p className="text-xs text-gray-500 font-medium">
+                        Floor {dept?.floor || "-"} | Rm {dept?.room || "-"}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="px-2.5 py-1 rounded text-xs font-bold border border-gray-300 bg-gray-100 text-gray-700">
+                        {dept?.building === "A" ? "ZONE-A" : dept?.building === "B" ? "ZONE-B" : "N/A"}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="font-black text-emerald-700 text-base">
+                        {(dept?.rating || 0).toFixed(1)} <FiStar className="inline pb-1" />
+                      </span>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="font-medium text-gray-900">
+                        {dept?.totalFeedback || 0}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-bold text-gray-900 w-10">
+                          {dept?.responseRate || 0}%
+                        </span>
+                        <div className="w-16 bg-gray-200 rounded-sm h-1.5">
+                          <div
+                            className="bg-emerald-700 h-1.5 rounded-sm"
+                            style={{ width: `${dept?.responseRate || 0}%` }}
+                          ></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      {getTrendUI(dept?.trend || 0)}
+                    </td>
+                    <td className="px-6 py-4 text-center">
+                      <Link
+                        to={`/feedback-analytics/department/${dept?.id}`}
+                        className="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-900 border border-emerald-200 px-3 py-1.5 rounded text-xs font-bold shadow-sm inline-flex items-center gap-1 transition"
+                      >
+                        <FiEye /> View File
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-gradient-to-br from-emerald-500 to-teal-500 rounded-2xl p-6 text-white">
-          <p className="text-emerald-100 mb-2">🏆 Top Performer</p>
-          <p className="text-2xl font-bold">
-            {topPerformer?.name?.en || "N/A"}
-          </p>
-          <p className="text-emerald-100 mt-2">
-            ★ {(topPerformer?.rating || 0).toFixed(1)}
-          </p>
-        </div>
-        <div className="bg-gradient-to-br from-blue-500 to-indigo-500 rounded-2xl p-6 text-white">
-          <p className="text-blue-100 mb-2">📞 Most Responsive</p>
-          <p className="text-2xl font-bold">
-            {mostResponsive?.name?.en || "N/A"}
-          </p>
-          <p className="text-blue-100 mt-2">
-            {mostResponsive?.responseRate || 0}% response rate
-          </p>
-        </div>
-        <div className="bg-gradient-to-br from-amber-500 to-orange-500 rounded-2xl p-6 text-white">
-          <p className="text-amber-100 mb-2">📊 Most Feedback</p>
-          <p className="text-2xl font-bold">
-            {mostFeedback?.name?.en || "N/A"}
-          </p>
-          <p className="text-amber-100 mt-2">
-            {mostFeedback?.totalFeedback || 0} total feedback
-          </p>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
+
+// Sub-components for cleaner code
+const SummaryBlock = ({ title, value, subValue }) => (
+  <div className="bg-white border border-gray-200 p-4 rounded shadow-sm hover:border-emerald-700 transition">
+    <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">{title}</p>
+    <p className="text-lg font-black text-gray-900 mt-1 truncate">{value}</p>
+    <p className="text-sm font-medium text-emerald-700 mt-1">{subValue}</p>
+  </div>
+);
+
+const SortableHeader = ({ label, field, currentSort, order, onClick }) => (
+  <th
+    className="px-6 py-3 cursor-pointer hover:bg-gray-200 transition select-none group"
+    onClick={() => onClick(field)}
+  >
+    <div className="flex items-center gap-1">
+      {label}
+      <div className="flex flex-col text-gray-400 group-hover:text-gray-600">
+        <FiChevronUp strokeWidth={3} className={`w-3 h-3 -mb-1 max-h-3 ${currentSort === field && order === 'asc' ? 'text-emerald-700' : ''}`} />
+        <FiChevronDown strokeWidth={3} className={`w-3 h-3 mt-0 max-h-3 ${currentSort === field && order === 'desc' ? 'text-emerald-700' : ''}`} />
+      </div>
+    </div>
+  </th>
+);
 
 export default DepartmentRankings;

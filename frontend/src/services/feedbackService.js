@@ -1,5 +1,4 @@
 import API from "./api";
-
 export const feedbackService = {
   // Get all feedback with optional filters
   getAll: async (params = {}) => {
@@ -11,7 +10,6 @@ export const feedbackService = {
       throw error;
     }
   },
-
   // Get feedback by department
   getByDepartment: async (deptId) => {
     try {
@@ -24,7 +22,6 @@ export const feedbackService = {
       throw error;
     }
   },
-
   // Get feedback statistics
   getStats: async () => {
     try {
@@ -35,7 +32,6 @@ export const feedbackService = {
       throw error;
     }
   },
-
   // Submit new feedback
   create: async (feedbackData) => {
     try {
@@ -46,7 +42,6 @@ export const feedbackService = {
       throw error;
     }
   },
-
   // Respond to feedback (admin only)
   respond: async (id, response) => {
     try {
@@ -57,7 +52,6 @@ export const feedbackService = {
       throw error;
     }
   },
-
   // Delete feedback (admin only)
   delete: async (id) => {
     try {

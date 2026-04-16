@@ -3,16 +3,13 @@ import React, { createContext, useState, useEffect, useMemo } from "react";
 // This line fixes the Vite Fast Refresh error you had
 // eslint-disable-next-line react-refresh/only-export-components
 export const LanguageContext = createContext(null);
-
 export function LanguageProvider({ children }) {
   const [language, setLanguage] = useState(() => {
     return localStorage.getItem("preferredLanguage") || "en";
   });
-
   const changeLanguage = (code) => {
     setLanguage(code);
     localStorage.setItem("preferredLanguage", code);
-
     const googleCombo = document.querySelector(".goog-te-combo");
     if (googleCombo) {
       googleCombo.value = code;
@@ -35,7 +32,6 @@ export function LanguageProvider({ children }) {
         }
       }
     };
-
     // Give the Google script 1 second to load before forcing the language
     const timer = setTimeout(applyLanguage, 1000);
     return () => clearTimeout(timer);
