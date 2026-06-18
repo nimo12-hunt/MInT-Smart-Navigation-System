@@ -1,20 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiTrendingUp,
-  FiTrendingDown,
-  FiDownload,
-  FiMoreVertical,
-  FiEye,
-  FiStar,
-  FiUsers,
   FiGrid,
-  FiClock,
-  FiThumbsUp,
-  FiMessageCircle,
-  FiAward,
+  FiInbox,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiRefreshCw,
+  FiUsers,
 } from "react-icons/fi";
-import { Bar, Line, Doughnut } from "react-chartjs-2";
+import { Bar } from "react-chartjs-2";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -23,239 +17,103 @@ import {
   Title,
   Tooltip,
   Legend,
-  ArcElement,
-  PointElement,
-  LineElement,
-  Filler,
 } from "chart.js";
 import { departmentService } from "../../services/departmentService";
-import { feedbackService } from "../../services/feedbackService";
+import { toast, Toaster } from "react-hot-toast";
+import axios from "axios";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-  ArcElement,
-  PointElement,
-  LineElement,
-  Filler,
-);
+const API = axios.create({
+  baseURL: "http://localhost:5000/api",
+  withCredentials: true,
+});
+API.interceptors.request.use((config) => {
+  const token = localStorage.getItem("adminToken");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+
+/* ─────────────────────────────────────────── */
 const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     totalDepts: 0,
-    totalFeedback: 0,
-    avgRating: 0,
-    pendingFeedback: 0,
     buildingA: { depts: 0, floors: 0, rating: 0 },
     buildingB: { depts: 0, floors: 0, rating: 0 },
   });
-
-  // Chart data states
-  const [departmentRatings, setDepartmentRatings] = useState({
-    labels: [],
-    datasets: [],
+  const [complaintStats, setComplaintStats] = useState({
+    total: 0, pending: 0, reviewed: 0, resolved: 0,
   });
-  const [, setVisitorTrends] = useState({
-    labels: [],
-    datasets: [],
-  });
-  const [feedbackDistribution, setFeedbackDistribution] = useState({
-    labels: [],
-    datasets: [],
-  });
-  const [, setRecentFeedback] = useState([]);
-  const [topDepartments, setTopDepartments] = useState([]);
-  const [recentActivities, setRecentActivities] = useState([]);
-
-  // ============= HELPER FUNCTIONS =============
+  const [recentComplaints, setRecentComplaints] = useState([]);
+  const [departmentRatings, setDepartmentRatings] = useState({ labels: [], datasets: [] });
 
   const formatTimeAgo = (date) => {
-    const seconds = Math.floor((new Date() - date) / 1000);
-    if (seconds < 60) return "just now";
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} hour${hours > 1 ? "s" : ""} ago`;
-    return `${Math.floor(hours / 24)} day ago`;
+    const s = Math.floor((new Date() - new Date(date)) / 1000);
+    if (s < 60) return "just now";
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return new Date(date).toLocaleDateString();
   };
 
   const getDepartmentRatings = async () => {
     try {
       const depts = await departmentService.getAll();
+      const top = depts.slice(0, 8);
       return {
-        labels: depts.slice(0, 6).map((d) => d.name.en),
-        datasets: [
-          {
-            label: "Rating",
-            data: depts.slice(0, 6).map((d) => d.rating || 4.5),
-            backgroundColor: [
-              "rgba(16, 185, 129, 0.8)",
-              "rgba(245, 158, 11, 0.8)",
-              "rgba(59, 130, 246, 0.8)",
-              "rgba(139, 92, 246, 0.8)",
-              "rgba(236, 72, 153, 0.8)",
-              "rgba(6, 182, 212, 0.8)",
-            ],
-            borderRadius: 8,
-          },
-        ],
+        labels: top.map((d) => d.name?.en?.substring(0, 15) || "Unknown"),
+        datasets: [{
+          label: "Rating",
+          data: top.map((d) => d.rating || 4.5),
+          backgroundColor: [
+            "rgba(16,185,129,0.8)", "rgba(245,158,11,0.8)", "rgba(59,130,246,0.8)",
+            "rgba(139,92,246,0.8)", "rgba(236,72,153,0.8)", "rgba(6,182,212,0.8)",
+            "rgba(249,115,22,0.8)", "rgba(34,197,94,0.8)",
+          ],
+          borderRadius: 8,
+          barPercentage: 0.65,
+          categoryPercentage: 0.8,
+        }],
       };
-    } catch (error) {
-      console.error("Error loading department ratings:", error);
-      return { labels: [], datasets: [] };
-    }
+    } catch { return { labels: [], datasets: [] }; }
   };
-
-  async function getVisitorTrends() {
-    return {
-      labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      datasets: [
-        {
-          label: "Visitors",
-          data: [0, 0, 0, 0, 0, 0, 0],
-          borderColor: "#10b981",
-          backgroundColor: "rgba(16, 185, 129, 0.1)",
-          tension: 0.4,
-          fill: true,
-        },
-      ],
-    };
-  }
-
-  const calculateFeedbackDistribution = (stats) => ({
-    labels: ["5 Stars", "4 Stars", "3 Stars", "2 Stars", "1 Star"],
-    datasets: [
-      {
-        data: [
-          stats.fiveStar || 0,
-          stats.fourStar || 0,
-          stats.threeStar || 0,
-          stats.twoStar || 0,
-          stats.oneStar || 0,
-        ],
-        backgroundColor: [
-          "#10b981",
-          "#f59e0b",
-          "#f97316",
-          "#ef4444",
-          "#6b7280",
-        ],
-        borderWidth: 0,
-      },
-    ],
-  });
-
-  const getTopDepartments = async () => {
-    try {
-      const feedback = await feedbackService.getAll();
-      const deptMap = new Map();
-
-      feedback.forEach((f) => {
-        if (!deptMap.has(f.department)) {
-          deptMap.set(f.department, { count: 0, total: 0 });
-        }
-        const data = deptMap.get(f.department);
-        data.count++;
-        data.total += f.rating;
-      });
-
-      const depts = await departmentService.getAll();
-      const topDepts = Array.from(deptMap.entries())
-        .map(([id, data]) => ({
-          id,
-          name: depts.find((d) => d.id === id)?.name.en || "Unknown",
-          rating: data.count > 0 ? (data.total / data.count).toFixed(1) : "0",
-          feedback: data.count,
-        }))
-        .sort((a, b) => b.feedback - a.feedback)
-        .slice(0, 4);
-
-      return topDepts;
-    } catch (error) {
-      console.error("Error loading top departments:", error);
-      return [];
-    }
-  };
-
-  const generateRecentActivities = (recentFeed) => {
-    const activities = [];
-
-    recentFeed.forEach((f) => {
-      activities.push({
-        id: `feedback-${f._id || f.id}`,
-        user: f.visitor || "Anonymous",
-        action: `Left feedback for ${f.deptName}`,
-        time: formatTimeAgo(new Date(f.createdAt)),
-        icon: "⭐",
-        type: "feedback",
-      });
-    });
-
-    return activities
-      .sort((a, b) => new Date(b.time) - new Date(a.time))
-      .slice(0, 5);
-  };
-
-  // ============= MAIN DATA LOADING FUNCTION =============
 
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-
-      const [
-        departments,
-        feedbackStats,
-        buildingStats,
-        recentFeed,
-        deptRatings,
-        trends,
-      ] = await Promise.all([
-        departmentService.getAll(),
-        feedbackService.getStats(),
-        departmentService.getBuildingStats(),
-        feedbackService.getAll({ limit: 5 }),
-        getDepartmentRatings(),
-        getVisitorTrends(),
-      ]);
-
+      const [departments, buildingStats, deptRatings, complaintsRes, recentRes] =
+        await Promise.all([
+          departmentService.getAll(),
+          departmentService.getBuildingStats(),
+          getDepartmentRatings(),
+          API.get("/system-complaints/stats"),
+          API.get("/system-complaints?limit=5"),
+        ]);
       setStats({
         totalDepts: departments.length,
-        totalFeedback: feedbackStats.total || 0,
-        avgRating: feedbackStats.average || 0,
-        pendingFeedback: feedbackStats.pending || 0,
         buildingA: buildingStats?.A || { depts: 0, floors: 0, rating: 0 },
         buildingB: buildingStats?.B || { depts: 0, floors: 0, rating: 0 },
       });
-
-      setRecentFeedback(recentFeed.slice(0, 5));
+      setComplaintStats(complaintsRes.data?.data || {});
+      setRecentComplaints(recentRes.data?.data || []);
       setDepartmentRatings(deptRatings);
-      setVisitorTrends(trends);
-      setFeedbackDistribution(calculateFeedbackDistribution(feedbackStats));
-
-      const topDepts = await getTopDepartments();
-      setTopDepartments(topDepts);
-      setRecentActivities(generateRecentActivities(recentFeed));
     } catch (error) {
-      console.error("Failed to load dashboard data:", error);
+      console.error("Dashboard load error:", error);
+      toast.error("Failed to load dashboard data");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
+  useEffect(() => { loadDashboardData(); }, []);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className="flex items-center justify-center h-96">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto" />
           <p className="mt-4 text-gray-600">Loading dashboard...</p>
         </div>
       </div>
@@ -264,74 +122,76 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Welcome Header */}
-      <div className="flex justify-between items-center">
+      <Toaster position="top-center" />
+
+      {/* Header */}
+      <div className="flex justify-between items-center flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-            Dashboard Overview
+          <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
+            Admin Dashboard
           </h1>
-          <p className="text-gray-600 mt-1">
-            Welcome back! Here's what's happening at MINT today.
+          <p className="text-gray-500 text-sm mt-1">
+            Ministry system overview and user feedback management
           </p>
         </div>
+        <button
+          onClick={loadDashboardData}
+          className="px-3 py-2 bg-gray-100 rounded-lg text-sm hover:bg-gray-200 transition flex items-center gap-2"
+        >
+          <FiRefreshCw size={14} /> Refresh
+        </button>
+      </div>
 
-        <div className="flex gap-2 bg-white rounded-xl shadow-lg p-1">
-          {["day", "week", "month", "year"].map((range) => (
-            <button
-              key={range}
-              disabled
-              className="px-4 py-2 rounded-lg text-sm font-medium text-gray-400 cursor-not-allowed"
-            >
-              {range.charAt(0).toUpperCase() + range.slice(1)}
-            </button>
-          ))}
-        </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <KpiCard label="Total Desks"       value={stats.totalDepts}            icon={<FiGrid size={18} />}          color="emerald" />
+        <KpiCard label="System Feedback"   value={complaintStats.total ?? 0}   icon={<FiInbox size={18} />}         color="blue"    />
+        <KpiCard label="Pending Review"    value={complaintStats.pending ?? 0} icon={<FiAlertTriangle size={18} />} color="orange"  />
+        <KpiCard label="Resolved"          value={complaintStats.resolved ?? 0} icon={<FiCheckCircle size={18} />}  color="green"   />
       </div>
 
       {/* Building Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-2xl shadow-xl p-6 border-l-8 border-emerald-500">
-          <div className="flex items-start justify-between">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="bg-white rounded-xl shadow-sm border p-5 border-l-4 border-l-emerald-500">
+          <div className="flex justify-between items-start">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-2xl">🏛️</span>
-                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full">
-                  MAIN
+                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  MAIN BUILDING
                 </span>
               </div>
-              <h3 className="text-xl font-bold text-gray-800">Building A</h3>
+              <h3 className="text-lg font-bold text-gray-800">Building A</h3>
               <p className="text-gray-500 text-sm">
-                {stats.buildingA.depts} departments • {stats.buildingA.floors}{" "}
-                floors
+                {stats.buildingA.depts} desks · {stats.buildingA.floors} floors
               </p>
             </div>
             <div className="text-right">
               <div className="text-2xl font-bold text-emerald-600">
-                {stats.buildingA.rating.toFixed(1)}
+                {stats.buildingA.rating?.toFixed(1)}
               </div>
               <div className="text-yellow-400 text-sm">★★★★★</div>
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-6 border-l-8 border-blue-500">
-          <div className="flex items-start justify-between">
+        <div className="bg-white rounded-xl shadow-sm border p-5 border-l-4 border-l-blue-500">
+          <div className="flex justify-between items-start">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-2xl">🏢</span>
-                <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-full">
-                  ANNEX
+                <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                  ANNEX BUILDING
                 </span>
               </div>
-              <h3 className="text-xl font-bold text-gray-800">Building B</h3>
+              <h3 className="text-lg font-bold text-gray-800">Building B</h3>
               <p className="text-gray-500 text-sm">
-                {stats.buildingB.depts} departments • {stats.buildingB.floors}{" "}
-                floors
+                {stats.buildingB.depts} desks · {stats.buildingB.floors} floors
               </p>
             </div>
             <div className="text-right">
               <div className="text-2xl font-bold text-blue-600">
-                {stats.buildingB.rating.toFixed(1)}
+                {stats.buildingB.rating?.toFixed(1)}
               </div>
               <div className="text-yellow-400 text-sm">★★★★★</div>
             </div>
@@ -339,241 +199,133 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <StatCard
-          icon={<FiGrid className="text-2xl" />}
-          label="Total Departments"
-          value={stats.totalDepts}
-          color="emerald"
-        />
-        <StatCard
-          icon={<FiStar className="text-2xl" />}
-          label="Total Feedback"
-          value={stats.totalFeedback}
-          color="amber"
-        />
-        <StatCard
-          icon={<FiThumbsUp className="text-2xl" />}
-          label="Avg Rating"
-          value={`${stats.avgRating}/5`}
-          color="blue"
-        />
-      </div>
-
-      {/* Charts Grid */}
+      {/* Charts + Recent Feedback */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <span className="w-1 h-6 bg-emerald-500 rounded-full"></span>
-              Department Ratings
-            </h2>
-            <Link
-              to="/admin/departments"
-              className="text-sm text-emerald-600 hover:text-emerald-700"
-            >
+        {/* Department Ratings Bar Chart */}
+        <div className="bg-white rounded-xl shadow-sm border p-5">
+          <div className="flex justify-between items-center mb-5">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-6 bg-emerald-500 rounded-full" />
+              <h2 className="text-lg font-semibold text-gray-800">Desk Ratings</h2>
+            </div>
+            <Link to="/admin/departments" className="text-sm text-emerald-600 hover:text-emerald-700">
               View All →
             </Link>
           </div>
-          <div className="h-64">
-            <Bar
-              data={departmentRatings}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-              }}
-            />
+          <div className="h-72">
+            {departmentRatings.labels.length > 0 ? (
+              <Bar
+                data={departmentRatings}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: (ctx) => `${ctx.raw} ★` } },
+                  },
+                  scales: { y: { max: 5, title: { display: true, text: "Rating (1-5)" } } },
+                }}
+              />
+            ) : (
+              <div className="h-full flex items-center justify-center text-gray-400">No data</div>
+            )}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all">
-          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
-            <span className="w-1 h-6 bg-teal-500 rounded-full"></span>
-            Visitor Trends
-          </h2>
-          <div className="h-64 flex items-center justify-center">
-            <p className="text-gray-400">Analytics coming soon</p>
+        {/* Recent System Feedback */}
+        <div className="bg-white rounded-xl shadow-sm border p-5">
+          <div className="flex justify-between items-center mb-4">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-6 bg-red-500 rounded-full" />
+              <h2 className="text-lg font-semibold text-gray-800">Recent System Feedback</h2>
+            </div>
+            <Link to="/admin/system-inbox" className="text-sm text-emerald-600 hover:text-emerald-700">
+              View All →
+            </Link>
           </div>
-        </div>
-      </div>
 
-      {/* Second Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all lg:col-span-1">
-          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
-            <span className="w-1 h-6 bg-amber-500 rounded-full"></span>
-            Feedback Distribution
-          </h2>
-          <div className="h-64">
-            <Doughnut
-              data={feedbackDistribution}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: "70%",
-                plugins: { legend: { display: false } },
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3 mt-4">
-            {feedbackDistribution.labels?.map((label, index) => (
-              <div key={label} className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{
-                    backgroundColor:
-                      feedbackDistribution.datasets[0]?.backgroundColor[
-                        index
-                      ] || "#ccc",
-                  }}
-                />
-                <span className="text-sm text-gray-600">{label}</span>
+          {/* Status mini-cards */}
+          <div className="grid grid-cols-3 gap-2 mb-4">
+            {[
+              { label: "Pending",  value: complaintStats.pending,  cls: "bg-amber-100 text-amber-700" },
+              { label: "Reviewed", value: complaintStats.reviewed, cls: "bg-blue-100 text-blue-700"   },
+              { label: "Resolved", value: complaintStats.resolved, cls: "bg-green-100 text-green-700" },
+            ].map((s) => (
+              <div key={s.label} className={`rounded-xl p-3 text-center ${s.cls}`}>
+                <div className="text-xl font-bold">{s.value ?? 0}</div>
+                <div className="text-xs font-medium">{s.label}</div>
               </div>
             ))}
           </div>
-        </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all lg:col-span-2">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <span className="w-1 h-6 bg-purple-500 rounded-full"></span>
-              Top Rated Departments
-            </h2>
-            <Link
-              to="/admin/departments"
-              className="text-sm text-emerald-600 hover:text-emerald-700"
-            >
-              View All →
-            </Link>
-          </div>
-          <div className="space-y-4">
-            {topDepartments.length > 0 ? (
-              topDepartments.map((dept, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-3 hover:bg-gray-50 rounded-xl transition"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 flex items-center justify-center text-white font-bold">
-                      {index + 1}
-                    </div>
-                    <div>
-                      <p className="font-semibold">{dept.name}</p>
-                      <p className="text-sm text-gray-500">
-                        {dept.feedback} feedback
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-emerald-600">
-                      {dept.rating} ⭐
+          {/* Recent list */}
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {recentComplaints.length > 0 ? (
+              recentComplaints.map((c) => (
+                <div key={c._id} className="flex items-start gap-3 p-2 rounded-lg hover:bg-gray-50 transition">
+                  <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                    c.status === "resolved" ? "bg-green-500" :
+                    c.status === "reviewed" ? "bg-blue-500" : "bg-amber-500"
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">{c.subject}</p>
+                    <p className="text-xs text-gray-400">
+                      {c.visitor || "Anonymous"} · {formatTimeAgo(c.createdAt)}
                     </p>
                   </div>
                 </div>
               ))
             ) : (
-              <p className="text-gray-500 text-center py-4">
-                No feedback data yet
-              </p>
+              <p className="text-center text-sm text-gray-400 py-6">No system feedback yet</p>
             )}
           </div>
+
+          <Link
+            to="/admin/system-inbox"
+            className="mt-4 block text-center text-xs font-medium text-emerald-600 hover:text-emerald-700 py-2 border-t"
+          >
+            Open System Inbox →
+          </Link>
         </div>
       </div>
 
-      {/* Recent Activity & Quick Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all">
-          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
-            <span className="w-1 h-6 bg-blue-500 rounded-full"></span>
-            Recent Activity
-          </h2>
-          <div className="space-y-4">
-            {recentActivities.length > 0 ? (
-              recentActivities.map((activity) => (
-                <div
-                  key={activity.id}
-                  className="flex items-start gap-3 p-2 hover:bg-gray-50 rounded-lg transition"
-                >
-                  <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-xl">
-                    {activity.icon}
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium">{activity.user}</p>
-                    <p className="text-sm text-gray-600">{activity.action}</p>
-                  </div>
-                  <span className="text-xs text-gray-400">{activity.time}</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-gray-500 text-center py-4">
-                No recent activity
-              </p>
-            )}
-          </div>
+      {/* Quick Actions */}
+      <div className="bg-white rounded-xl shadow-sm border p-5">
+        <div className="flex items-center gap-2 mb-5">
+          <div className="w-1 h-6 bg-rose-500 rounded-full" />
+          <h2 className="text-lg font-semibold text-gray-800">Quick Actions</h2>
         </div>
-
-        <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all">
-          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
-            <span className="w-1 h-6 bg-rose-500 rounded-full"></span>
-            Quick Actions
-          </h2>
-          <div className="grid grid-cols-2 gap-4">
-            <QuickActionCard
-              icon={<FiGrid />}
-              title="Add Department"
-              description="Create new department"
-              color="emerald"
-              link="/admin/departments"
-            />
-            <QuickActionCard
-              icon={<FiStar />}
-              title="View Feedback"
-              description="Review recent feedback"
-              color="amber"
-              link="/admin/feedback"
-            />
-            <QuickActionCard
-              icon={<FiUsers />}
-              title="Manage Users"
-              description="Add/remove admin users"
-              color="blue"
-              link="/admin/users"
-            />
-            <QuickActionCard
-              icon={<FiDownload />}
-              title="Export Report"
-              description="Download analytics"
-              color="purple"
-              link="/admin/feedback"
-            />
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <QuickActionCard icon={<FiGrid />}      title="Add Desk"       description="Create new desk"        color="emerald" link="/admin/departments"    />
+          <QuickActionCard icon={<FiInbox />}     title="System Inbox"   description="View user feedback"    color="red"     link="/admin/system-inbox"   />
+          <QuickActionCard icon={<FiUsers />}     title="Sector Managers" description="Manage user access"  color="blue"    link="/admin/sector-managers" />
+          <QuickActionCard icon={<FiMegaphone />} title="Announcements"  description="Post public updates"  color="purple"  link="/admin/announcements"  />
         </div>
       </div>
     </div>
   );
 };
 
-const StatCard = ({ icon, label, value, color }) => {
+/* ── Sub-components ── */
+const KpiCard = ({ label, value, suffix = "", icon, color }) => {
   const colors = {
-    emerald: { bg: "from-emerald-500 to-teal-500" },
-    amber: { bg: "from-amber-500 to-orange-500" },
-    blue: { bg: "from-blue-500 to-indigo-500" },
-    purple: { bg: "from-purple-500 to-pink-500" },
+    emerald: "bg-emerald-100 text-emerald-600",
+    blue:    "bg-blue-100 text-blue-600",
+    green:   "bg-green-100 text-green-600",
+    orange:  "bg-orange-100 text-orange-600",
+    red:     "bg-red-100 text-red-600",
   };
-
   return (
-    <div className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-all transform hover:scale-105">
-      <div className="flex items-center mb-4">
-        <div
-          className={`p-3 rounded-xl bg-gradient-to-r ${colors[color].bg} text-white`}
-        >
+    <div className="bg-white rounded-xl shadow-sm border p-3 hover:shadow-md transition">
+      <div className="flex justify-between items-start">
+        <div>
+          <p className="text-[10px] text-gray-500 uppercase tracking-wider">{label}</p>
+          <p className="text-xl font-bold text-gray-800">{value}{suffix}</p>
+        </div>
+        <div className={`w-8 h-8 rounded-lg ${colors[color]} flex items-center justify-center`}>
           {icon}
         </div>
       </div>
-      <h3 className="text-gray-600 text-sm mb-1">{label}</h3>
-      <p className="text-3xl font-bold text-gray-800">{value}</p>
     </div>
   );
 };
@@ -581,25 +333,30 @@ const StatCard = ({ icon, label, value, color }) => {
 const QuickActionCard = ({ icon, title, description, color, link }) => {
   const colors = {
     emerald: "from-emerald-500 to-teal-500",
-    amber: "from-amber-500 to-orange-500",
-    blue: "from-blue-500 to-indigo-500",
-    purple: "from-purple-500 to-pink-500",
+    blue:    "from-blue-500 to-indigo-500",
+    purple:  "from-purple-500 to-pink-500",
+    red:     "from-red-500 to-rose-500",
   };
-
   return (
     <Link
       to={link}
-      className="p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl hover:shadow-lg transition-all group"
+      className="p-3 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl hover:shadow-md transition group"
     >
-      <div
-        className={`w-12 h-12 rounded-lg bg-gradient-to-r ${colors[color]} text-white flex items-center justify-center text-xl mb-3 group-hover:scale-110 transition-transform`}
-      >
+      <div className={`w-9 h-9 rounded-lg bg-gradient-to-r ${colors[color]} text-white flex items-center justify-center text-base mb-2 group-hover:scale-110 transition`}>
         {icon}
       </div>
-      <h3 className="font-semibold mb-1">{title}</h3>
-      <p className="text-sm text-gray-600">{description}</p>
+      <h3 className="font-semibold text-sm">{title}</h3>
+      <p className="text-[10px] text-gray-500 mt-0.5">{description}</p>
     </Link>
   );
 };
+
+const FiMegaphone = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+      d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+    />
+  </svg>
+);
 
 export default Dashboard;

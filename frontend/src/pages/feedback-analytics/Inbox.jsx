@@ -1,432 +1,243 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import {
-  FiInbox,
-  FiStar,
-  FiFilter,
-  FiSearch,
-  FiMessageSquare,
-  FiCheckCircle,
-  FiClock,
-  FiUser,
-  FiCalendar,
-  FiRefreshCw,
-  FiX,
-  FiSend,
-  FiAlertCircle
+  FiInbox, FiStar, FiSearch, FiUser, FiMapPin,
+  FiCalendar, FiRefreshCw, FiAlertTriangle,
+  FiCheckCircle, FiClock, FiChevronLeft, FiChevronRight,
 } from "react-icons/fi";
 import { analyticsService } from "../../services/analyticsService";
 import { departmentService } from "../../services/departmentService";
-import { toast, Toaster } from "react-hot-toast";
+import { toast } from "react-hot-toast";
 
-const Inbox = () => {
-  const [loading, setLoading] = useState(true);
-  const [feedbacks, setFeedbacks] = useState([]);
+const T = {
+  navy: "#086976", navyDark: "#071E35", navyLight: "#1C3F65",
+  gold: "#C8961E", goldLight: "#E8B84B",
+  surface: "#F0F4FA", card: "#FFFFFF", border: "#D8E2EF",
+  text: "#086976", textSub: "#4A5568", textMuted: "#8896A6",
+};
+
+export default function Inbox() {
+  const [loading,     setLoading]     = useState(true);
+  const [feedbacks,   setFeedbacks]   = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [selectedFeedback, setSelectedFeedback] = useState(null);
-  const [showResponseModal, setShowResponseModal] = useState(false);
-  const [responseText, setResponseText] = useState("");
-  const [filters, setFilters] = useState({
-    status: "all",
-    building: "all",
-    rating: "all",
-    department: "all",
-    search: "",
-  });
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 20,
-    total: 0,
-    pages: 1,
-  });
+  const [filters,     setFilters]     = useState({ status:"all", building:"all", rating:"all", department:"all", search:"" });
+  const [page,        setPage]        = useState(1);
+  const [pagination,  setPagination]  = useState({ total:0, pages:1 });
 
   useEffect(() => {
-    loadData();
+    departmentService.getAll().then(d => setDepartments(d||[])).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    loadFeedbacks();
-  }, [filters, pagination.page]);
+  useEffect(() => { load(); }, [filters, page]);
 
-  const loadData = async () => {
+  const load = async () => {
+    setLoading(true);
     try {
-      const depts = await departmentService.getAll();
-      setDepartments(depts || []);
-    } catch (error) {
-      toast.error("Failed to load departments registry");
-    }
-  };
-
-  const loadFeedbacks = async () => {
-    try {
-      setLoading(true);
       const params = {
-        status: filters.status !== "all" ? filters.status : undefined,
-        building: filters.building !== "all" ? filters.building : undefined,
-        rating: filters.rating !== "all" ? parseInt(filters.rating) : undefined,
-        department: filters.department !== "all" ? filters.department : undefined,
-        page: pagination.page,
-        limit: pagination.limit,
+        page, limit: 15,
+        ...(filters.status   !== "all" && { status:     filters.status }),
+        ...(filters.building !== "all" && { building:   filters.building }),
+        ...(filters.rating   !== "all" && { minRating:  filters.rating }),
+        ...(filters.department !== "all" && { department: filters.department }),
       };
-
-      const response = await analyticsService.getInbox(params);
-      setFeedbacks(response.data || []);
-      setPagination(response.pagination || { page: 1, limit: 20, total: 0, pages: 1 });
-    } catch (error) {
-      toast.error("Failed to query feedback records");
+      const res = await analyticsService.getInbox(params);
+      setFeedbacks(res?.data || []);
+      setPagination(res?.pagination || { total:0, pages:1 });
+    } catch(e) {
+      toast.error("Failed to load feedback");
+      setFeedbacks([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRespond = (feedback) => {
-    setSelectedFeedback(feedback);
-    setResponseText(feedback.response || "");
-    setShowResponseModal(true);
+  const setFilter = (k, v) => { setFilters(f => ({...f, [k]: v})); setPage(1); };
+
+  const statusBadge = (fb) => {
+    if (fb.resolved) return <span className="text-xs font-bold px-2 py-1 rounded-lg flex items-center gap-1" style={{ background:"rgba(16,185,129,0.10)", color:"#059669" }}><FiCheckCircle size={10}/>Resolved</span>;
+    if (fb.response) return <span className="text-xs font-bold px-2 py-1 rounded-lg" style={{ background:"rgba(99,102,241,0.10)", color:"#6366F1" }}>Responded</span>;
+    return <span className="text-xs font-bold px-2 py-1 rounded-lg flex items-center gap-1" style={{ background:"rgba(245,158,11,0.10)", color:"#D97706" }}><FiClock size={10}/>Pending</span>;
   };
 
-  const handleSubmitResponse = async () => {
-    if (!responseText.trim()) {
-      toast.error("Error: Response body cannot be empty");
-      return;
-    }
-
-    try {
-      await analyticsService.respondToFeedback(selectedFeedback._id, responseText);
-      toast.success("Official response recorded successfully");
-      setShowResponseModal(false);
-      loadFeedbacks();
-    } catch (error) {
-      toast.error("System error: Failed to record response");
-    }
-  };
-
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now - date);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return "Today";
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays} days ago`;
-    return date.toLocaleDateString();
-  };
-
-  const getStatusBadge = (feedback) => {
-    if (feedback.response) {
-      return (
-        <span className="px-2 py-0.5 border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] uppercase font-bold tracking-wider inline-flex items-center gap-1 leading-tight rounded-sm">
-          <FiCheckCircle strokeWidth={3} /> RESPONDED
-        </span>
-      );
-    }
-    return (
-      <span className="px-2 py-0.5 border border-amber-300 bg-amber-50 text-amber-800 text-[10px] uppercase font-bold tracking-wider inline-flex items-center gap-1 leading-tight rounded-sm">
-        <FiClock strokeWidth={3} /> ACTION PENDING
-      </span>
-    );
-  };
+  const filteredLocal = filters.search
+    ? feedbacks.filter(fb =>
+        (fb.comment||"").toLowerCase().includes(filters.search.toLowerCase()) ||
+        (fb.visitor||"").toLowerCase().includes(filters.search.toLowerCase()) ||
+        (fb.deptName||"").toLowerCase().includes(filters.search.toLowerCase()))
+    : feedbacks;
 
   return (
-    <div className="space-y-6">
-      <Toaster position="top-center" />
+    <div className="space-y-5">
 
-      {/* Header Area */}
-      <div className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-gray-300 pb-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-            Case Management Inbox
-          </h1>
-          <p className="text-gray-600 mt-1 text-sm font-medium">
-            Review, Process, and Reply to Official Public Submissions
+          <h1 className="text-2xl font-black" style={{ color: T.navy }}>Feedback Inbox</h1>
+          <p className="text-sm mt-0.5" style={{ color: T.textMuted }}>
+            Read-only view — responses are handled by sector managers
           </p>
         </div>
-        <button
-          onClick={loadFeedbacks}
-          className="mt-4 md:mt-0 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm rounded shadow-sm hover:bg-gray-50 transition flex items-center gap-2 font-medium"
-        >
-          <FiRefreshCw className="text-gray-500" /> Sync Records
-        </button>
-      </div>
-
-      {/* Stats Summary Array */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatBox title="Total Case Volume" value={pagination.total} icon={<FiInbox />} />
-        <StatBox title="Requires Action" value={feedbacks.filter((f) => !f.response).length} icon={<FiClock />} isAlert={feedbacks.filter((f) => !f.response).length > 0} />
-        <StatBox title="Resolved Cases" value={feedbacks.filter((f) => f.response).length} icon={<FiCheckCircle />} />
-        <StatBox title="Avg Resolution Time" value="8.3 hrs" icon={<FiClock />} />
-      </div>
-
-      {/* Control Panel / Filter Matrix */}
-      <div className="bg-gray-50 border border-gray-200 p-4 rounded shadow-sm">
-        <div className="flex items-center gap-2 text-gray-700 font-bold text-xs uppercase mb-3 tracking-wider">
-          <FiFilter className="text-gray-500" /> Filter Case Registry
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <div className="relative">
-            <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Query submission text..."
-              value={filters.search}
-              onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })}
-              className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none"
-            />
+        <div className="flex items-center gap-3">
+          <div className="px-3 py-1.5 rounded-xl text-xs font-bold" style={{ background:"rgba(99,102,241,0.10)", color:"#6366F1", border:"1px solid rgba(99,102,241,0.20)" }}>
+            👁 View Only
           </div>
-
-          <select
-            value={filters.status}
-            onChange={(e) => setFilters({ ...filters, status: e.target.value, page: 1 })}
-            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none font-medium text-gray-700"
-          >
-            <option value="all">S: All Statuses</option>
-            <option value="pending">S: Pending Action</option>
-            <option value="responded">S: Responded</option>
-          </select>
-
-          <select
-            value={filters.building}
-            onChange={(e) => setFilters({ ...filters, building: e.target.value, page: 1 })}
-            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none font-medium text-gray-700"
-          >
-            <option value="all">F: All Facilities</option>
-            <option value="A">F: Zone A</option>
-            <option value="B">F: Zone B</option>
-          </select>
-
-          <select
-            value={filters.rating}
-            onChange={(e) => setFilters({ ...filters, rating: e.target.value, page: 1 })}
-            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none font-medium text-gray-700"
-          >
-            <option value="all">R: All Ratings</option>
-            <option value="5">R: 5 (Excellent)</option>
-            <option value="4">R: 4 (Good)</option>
-            <option value="3">R: 3 (Neutral)</option>
-            <option value="2">R: 2 (Poor)</option>
-            <option value="1">R: 1 (Critical)</option>
-          </select>
-
-          <select
-            value={filters.department}
-            onChange={(e) => setFilters({ ...filters, department: e.target.value, page: 1 })}
-            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white focus:ring-1 focus:ring-emerald-700 focus:outline-none font-medium text-gray-700"
-          >
-            <option value="all">D: All Departments</option>
-            {departments.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.name?.en || 'Unknown'}
-              </option>
-            ))}
-          </select>
+          <button onClick={() => { setPage(1); load(); }}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+            style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }}
+            onMouseEnter={e => (e.currentTarget.style.borderColor = T.gold)}
+            onMouseLeave={e => (e.currentTarget.style.borderColor = T.border)}>
+            <FiRefreshCw size={14} /> Refresh
+          </button>
         </div>
       </div>
 
-      {/* Main Inbox Data Array */}
+      {/* Stats row */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label:"Total",    val: pagination.total,                                                      color: T.navy },
+          { label:"Pending",  val: feedbacks.filter(f => !f.response && !f.resolved).length,              color: "#D97706" },
+          { label:"Responded",val: feedbacks.filter(f => f.response && !f.resolved).length,               color: "#6366F1" },
+          { label:"Resolved", val: feedbacks.filter(f => f.resolved).length,                              color: "#10B981" },
+        ].map(s => (
+          <div key={s.label} className="rounded-2xl p-4" style={{ background: T.card, border:`1px solid ${T.border}` }}>
+            <div className="text-xs font-bold uppercase mb-1" style={{ color: T.textMuted, letterSpacing:"0.10em" }}>{s.label}</div>
+            <div className="text-2xl font-black" style={{ color: s.color }}>{s.val}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="rounded-2xl p-4 flex flex-col sm:flex-row gap-3" style={{ background: T.card, border:`1px solid ${T.border}` }}>
+        <div className="relative flex-1">
+          <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: T.textMuted }} />
+          <input type="text" placeholder="Search feedback, visitor, department…"
+            value={filters.search} onChange={e => setFilter("search", e.target.value)}
+            className="w-full pl-9 pr-3 py-2 rounded-xl text-sm focus:outline-none"
+            style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }} />
+        </div>
+        {[
+          { key:"status",   options:[["all","All Status"],["pending","Pending"],["responded","Responded"]] },
+          { key:"building", options:[["all","All Buildings"],["A","Building A"],["B","Building B"]] },
+          { key:"rating",   options:[["all","All Ratings"],["5","5★ Excellent"],["4","4★ Good"],["3","3★ Neutral"],["2","2★ Poor"],["1","1★ Critical"]] },
+        ].map(f => (
+          <select key={f.key} value={filters[f.key]} onChange={e => setFilter(f.key, e.target.value)}
+            className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none"
+            style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }}>
+            {f.options.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        ))}
+        <select value={filters.department} onChange={e => setFilter("department", e.target.value)}
+          className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none"
+          style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }}>
+          <option value="all">All Departments</option>
+          {departments.map(d => <option key={d.id} value={d.id}>{d.name?.en || d.name || ""}</option>)}
+        </select>
+      </div>
+
+      {/* List */}
       {loading ? (
-        <div className="flex items-center justify-center p-12 border border-gray-200 border-dashed rounded bg-white">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-700 mx-auto"></div>
-            <p className="mt-4 text-sm font-bold text-gray-500 uppercase tracking-widest">Accessing Submissions...</p>
-          </div>
+        <div className="flex items-center justify-center h-48">
+          <div className="w-10 h-10 rounded-full border-4 border-t-transparent animate-spin"
+            style={{ borderColor:`${T.gold} transparent ${T.gold} ${T.gold}` }} />
         </div>
-      ) : feedbacks.length === 0 ? (
-        <div className="bg-white border border-gray-200 rounded shadow-sm p-12 text-center text-gray-500">
-          <FiAlertCircle className="mx-auto h-8 w-8 text-gray-400 mb-3" />
-          <p className="font-semibold text-lg text-gray-700">No records found</p>
-          <p className="text-sm mt-1">The filtered query returned zero matching submissions.</p>
+      ) : filteredLocal.length === 0 ? (
+        <div className="rounded-2xl p-12 text-center" style={{ background: T.card, border:`1px solid ${T.border}` }}>
+          <FiInbox size={36} className="mx-auto mb-3 opacity-20" />
+          <p className="font-semibold" style={{ color: T.textMuted }}>No feedback found</p>
         </div>
       ) : (
-        <div className="bg-white border border-gray-200 rounded shadow-sm overflow-hidden">
-          <ul className="divide-y divide-gray-200">
-            {feedbacks.map((feedback) => (
-              <li key={feedback._id} className={`p-5 transition hover:bg-gray-50 ${!feedback.response ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-600'}`}>
-                
-                <div className="flex justify-between items-start">
-                  
-                  {/* Left Column: Metadata & Details */}
-                  <div className="space-y-3 max-w-3xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                       <span className="font-bold text-gray-900 text-sm uppercase">Case #{feedback._id.substring(feedback._id.length - 6).toUpperCase()}</span>
-                       <span className="text-gray-300">|</span>
-                       <span className="text-gray-700 text-sm font-semibold">{feedback.deptName}</span>
-                       <span className="text-gray-300">|</span>
-                       <span className="text-gray-500 text-sm font-bold bg-gray-100 px-1 inline-block border border-gray-200">
-                         {feedback.building === 'A' ? 'ZONE A' : feedback.building === 'B' ? 'ZONE B' : 'UNKNOWN'}
-                       </span>
-                       {getStatusBadge(feedback)}
-                    </div>
-                    
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center text-sm font-bold">
-                        <span className={`mr-1 ${feedback.rating <= 2 ? 'text-red-700' : feedback.rating >= 4 ? 'text-emerald-700' : 'text-amber-600'}`}>
-                          {feedback.rating}.0
-                        </span>
-                        <div className="flex text-yellow-500 gap-0.5">
-                          {[...Array(5)].map((_, i) => (
-                            <FiStar key={i} className={i < feedback.rating ? "fill-current" : "text-gray-300"} size={14} />
-                          ))}
-                        </div>
-                      </div>
-                      <span className="text-gray-300 text-xs">•</span>
-                      <div className="text-xs text-gray-500 font-medium tracking-tight flex items-center gap-1">
-                        <FiUser /> {feedback.visitor || "Anonymous Citizen"}
-                      </div>
-                      <span className="text-gray-300 text-xs">•</span>
-                      <div className="text-xs text-gray-500 font-medium tracking-tight flex items-center gap-1">
-                        <FiCalendar /> {formatDate(feedback.createdAt)}
-                      </div>
+        <div className="rounded-2xl overflow-hidden" style={{ background: T.card, border:`1px solid ${T.border}`, boxShadow:"0 2px 12px rgba(11,42,74,0.06)" }}>
+          {filteredLocal.map((fb, i) => {
+            const isLow  = fb.rating <= 2;
+            const isHigh = fb.rating >= 5;
+            return (
+              <motion.div key={fb._id}
+                initial={{ opacity:0, x:-8 }} animate={{ opacity:1, x:0 }}
+                transition={{ delay: i * 0.03 }}
+                className="px-5 py-4"
+                style={{
+                  borderBottom: i < filteredLocal.length-1 ? `1px solid ${T.border}` : "none",
+                  borderLeft: `3px solid ${isLow ? "#EF4444" : isHigh ? "#10B981" : T.border}`,
+                }}>
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    {/* Top row */}
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <span className="font-bold text-sm" style={{ color: T.text }}>{fb.deptName || "Unknown Dept"}</span>
+                      {isLow && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full" style={{ background:"rgba(239,68,68,0.12)", color:"#DC2626" }}>⚠ Low Rating</span>}
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-lg" style={{ background:"rgba(11,42,74,0.08)", color: T.navy }}>
+                        Bldg {fb.building}
+                      </span>
                     </div>
 
-                    <div className="text-sm text-gray-800 leading-relaxed font-medium bg-white p-3 border border-gray-200 rounded">
-                      "{feedback.comment || "No written body text provided."}"
+                    {/* Stars + meta */}
+                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                      <div className="flex items-center gap-0.5">
+                        {[1,2,3,4,5].map(s => (
+                          <FiStar key={s} size={13} style={{ color: s<=fb.rating ? T.gold : T.border, fill: s<=fb.rating ? T.gold : "none" }} />
+                        ))}
+                        <span className="ml-1 text-xs font-bold" style={{ color: T.text }}>{fb.rating}.0</span>
+                      </div>
+                      <span className="flex items-center gap-1 text-xs" style={{ color: T.textMuted }}>
+                        <FiUser size={10}/> {fb.visitor || "Anonymous"}
+                      </span>
+                      <span className="flex items-center gap-1 text-xs" style={{ color: T.textMuted }}>
+                        <FiCalendar size={10}/> {new Date(fb.createdAt).toLocaleDateString()}
+                      </span>
+                      {fb.visitorEmail && (
+                        <span className="text-xs" style={{ color: T.textMuted }}>{fb.visitorEmail}</span>
+                      )}
                     </div>
 
-                    {feedback.response && (
-                      <div className="bg-emerald-50 border border-emerald-200 p-3 rounded mt-2">
-                        <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider mb-1 flex items-center gap-1">
-                          <FiCheckCircle /> Official Response Recorded
+                    {/* Comment */}
+                    {fb.comment && (
+                      <div className="p-3 rounded-xl text-sm" style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.textSub }}>
+                        "{fb.comment}"
+                      </div>
+                    )}
+
+                    {/* Response thread */}
+                    {fb.response && (
+                      <div className="mt-2 p-3 rounded-xl" style={{ background:"rgba(11,42,74,0.04)", border:`1px solid rgba(11,42,74,0.10)` }}>
+                        <div className="text-xs font-bold mb-1" style={{ color: T.navy }}>
+                          Sector Manager Response:
                         </div>
-                        <p className="text-sm text-emerald-900 font-medium">
-                          {feedback.response}
-                        </p>
+                        <p className="text-sm" style={{ color: T.textSub }}>{fb.response}</p>
                       </div>
                     )}
                   </div>
 
-                  {/* Right Column: Act Button */}
-                  <div className="pl-4">
-                    <button
-                      onClick={() => handleRespond(feedback)}
-                      className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border rounded transition-colors ${
-                        feedback.response 
-                          ? 'border-gray-300 text-gray-600 bg-gray-50 hover:bg-gray-100 hover:text-gray-800' 
-                          : 'border-emerald-700 text-emerald-700 bg-white hover:bg-emerald-700 hover:text-white'
-                      }`}
-                    >
-                      {feedback.response ? "Edit Reply" : "PROCESS / REPLY"}
-                    </button>
+                  {/* Status */}
+                  <div className="flex-shrink-0">
+                    {statusBadge(fb)}
                   </div>
                 </div>
+              </motion.div>
+            );
+          })}
 
-              </li>
-            ))}
-          </ul>
-          
           {/* Pagination */}
           {pagination.pages > 1 && (
-            <div className="px-5 py-3 border-t border-gray-200 bg-gray-50 flex items-center justify-between">
-              <span className="text-xs text-gray-500 font-bold uppercase tracking-widest">
-                Showing Rows {(pagination.page - 1) * pagination.limit + 1} - {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}
+            <div className="flex items-center justify-between px-5 py-3" style={{ borderTop:`1px solid ${T.border}`, background: T.surface }}>
+              <span className="text-xs font-semibold" style={{ color: T.textMuted }}>
+                {pagination.total} total · Page {page} of {pagination.pages}
               </span>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
-                  disabled={pagination.page === 1}
-                  className="px-3 py-1 bg-white border border-gray-300 text-xs font-bold rounded shadow-sm hover:bg-gray-100 disabled:opacity-50 transition"
-                >
-                  PREV
+              <div className="flex items-center gap-2">
+                <button onClick={() => setPage(p => Math.max(1, p-1))} disabled={page === 1}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center transition-all disabled:opacity-40"
+                  style={{ background: T.card, border:`1px solid ${T.border}` }}>
+                  <FiChevronLeft size={14} style={{ color: T.navy }} />
                 </button>
-                <div className="px-3 py-1 bg-gray-200 border border-gray-300 text-gray-700 text-xs font-bold rounded shadow-sm flex items-center">
-                  PG {pagination.page} / {pagination.pages}
-                </div>
-                <button
-                  onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
-                  disabled={pagination.page === pagination.pages}
-                  className="px-3 py-1 bg-white border border-gray-300 text-xs font-bold rounded shadow-sm hover:bg-gray-100 disabled:opacity-50 transition"
-                >
-                  NEXT
+                <button onClick={() => setPage(p => Math.min(pagination.pages, p+1))} disabled={page === pagination.pages}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center transition-all disabled:opacity-40"
+                  style={{ background: T.card, border:`1px solid ${T.border}` }}>
+                  <FiChevronRight size={14} style={{ color: T.navy }} />
                 </button>
               </div>
             </div>
           )}
         </div>
       )}
-
-      {/* Official Response Modal */}
-      {showResponseModal && selectedFeedback && (
-        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded border border-gray-300 max-w-xl w-full shadow-2xl overflow-hidden">
-            <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center">
-              <h2 className="text-sm font-bold text-gray-800 uppercase tracking-widest">
-                Action Registry: Formulate Response
-              </h2>
-              <button
-                onClick={() => setShowResponseModal(false)}
-                className="text-gray-500 hover:text-gray-800 transition p-1"
-              >
-                <FiX size={18} strokeWidth={3} />
-              </button>
-            </div>
-            
-            <div className="p-5">
-              <div className="mb-4 bg-gray-50 border border-gray-200 rounded p-3">
-                <div className="grid grid-cols-2 gap-4 mb-2 border-b border-gray-200 pb-2">
-                  <div>
-                    <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Dept ID</p>
-                    <p className="font-medium text-sm text-gray-800">{selectedFeedback.deptName}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Rating / Severity</p>
-                    <p className="font-medium text-sm text-gray-800 flex items-center gap-1">
-                      {selectedFeedback.rating} <FiStar className="text-yellow-500 fill-current" size={12} />
-                    </p>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Citizen Submission</p>
-                  <p className="text-sm font-medium text-gray-800 mt-1 italic border-l-2 border-amber-400 pl-2">
-                    "{selectedFeedback.comment || "N/A"}"
-                  </p>
-                </div>
-              </div>
-
-              <div className="mb-4">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-widest mb-2">
-                  Official Statement / Resolution
-                </label>
-                <textarea
-                  rows="5"
-                  value={responseText}
-                  onChange={(e) => setResponseText(e.target.value)}
-                  className="w-full text-sm px-3 py-2 border border-gray-300 rounded focus:ring-1 focus:ring-emerald-700 focus:border-emerald-700 focus:outline-none"
-                  placeholder="Formulate official public response here..."
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 mt-4">
-                <button
-                  onClick={() => setShowResponseModal(false)}
-                  className="px-4 py-2 border border-gray-300 bg-gray-50 text-gray-700 text-xs font-bold uppercase tracking-wider rounded hover:bg-gray-100 transition"
-                >
-                  Abort
-                </button>
-                <button
-                  onClick={handleSubmitResponse}
-                  className="px-4 py-2 bg-emerald-700 text-white border border-emerald-800 text-xs font-bold uppercase tracking-wider rounded shadow-sm hover:bg-emerald-800 flex items-center gap-2 transition"
-                >
-                  <FiSend size={14} /> Commit Record
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-};
-
-// Simplified Statistical Box
-const StatBox = ({ title, value, icon, isAlert = false }) => (
-  <div className={`bg-white border ${isAlert ? 'border-amber-400 border-b-4' : 'border-gray-200'} p-4 rounded shadow-sm hover:border-emerald-700 transition`}>
-    <div className="flex justify-between items-start mb-2">
-      <h3 className={`text-[10px] uppercase font-bold tracking-widest ${isAlert ? 'text-amber-600' : 'text-gray-500'}`}>{title}</h3>
-      <div className={isAlert ? 'text-amber-500' : 'text-gray-400'}>
-        {icon}
-      </div>
-    </div>
-    <p className="text-2xl font-black text-gray-900 mt-2">{value}</p>
-  </div>
-);
-
-export default Inbox;
+}

@@ -1,8 +1,12 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { FaMapMarkerAlt, FaClock, FaStar } from "react-icons/fa";
+import { useT } from "../../hooks/useT";
+import { useLanguage } from "../../hooks/useLanguage";
 
 const DepartmentCard = ({ department }) => {
+  const t = useT();
+  const { language } = useLanguage();
   // Floor colors for the floor badge
   const floorColors = {
     1: "bg-red-100 text-red-800 border-red-200",
@@ -19,9 +23,8 @@ const DepartmentCard = ({ department }) => {
   };
 
   // Ensure we have valid data with fallbacks
-  const departmentName = department?.name?.en || "Department";
-  const departmentDescription =
-    department?.description?.en || "No description available";
+  const departmentName = department?.name?.[language] || department?.name?.en || department?.name || t("unnamed_dept");
+  const departmentDescription = department?.description?.[language] || department?.description?.en || t("dept_not_found");
   const departmentRoom = department?.room || "N/A";
   const departmentWalkingTime = department?.walkingTime || "N/A";
   const departmentRating = department?.rating?.toFixed(1) || "4.8";
@@ -50,7 +53,7 @@ const DepartmentCard = ({ department }) => {
         <div
           className={`absolute top-3 left-3 px-3 py-1.5 rounded-full text-xs font-bold border ${buildingColors[departmentBuilding]}`}
         >
-          {departmentBuilding === "A" ? "🏛️ Building A" : "🏢 Building B"}
+          {departmentBuilding === "A" ? `🏛️ ${t("building")} A` : `🏢 ${t("building")} B`}
         </div>
       </div>
 
@@ -64,7 +67,7 @@ const DepartmentCard = ({ department }) => {
           <span
             className={`px-3 py-1 rounded-full text-sm font-medium border ${floorColors[departmentFloor] || "bg-gray-100 text-gray-800 border-gray-200"}`}
           >
-            Floor {departmentFloor}
+            {t("floor_label")} {departmentFloor}
           </span>
         </div>
 
@@ -76,8 +79,7 @@ const DepartmentCard = ({ department }) => {
         {/* Room and Walking Time */}
         <div className="flex items-center justify-between text-sm text-gray-500 mb-3">
           <span className="flex items-center gap-1">
-            <FaMapMarkerAlt className="text-emerald-500" /> Room{" "}
-            {departmentRoom}
+            <FaMapMarkerAlt className="text-emerald-500" /> {t("room")} {departmentRoom}
           </span>
           <span className="flex items-center gap-1">
             <FaClock className="text-amber-500" /> {departmentWalkingTime}
@@ -93,7 +95,7 @@ const DepartmentCard = ({ department }) => {
             to={`/department/${departmentId}`}
             className="text-emerald-600 font-semibold hover:text-emerald-700 transition flex items-center gap-1 group-hover:gap-2"
           >
-            View Details
+            {t("view_details")}
             <span className="text-lg">→</span>
           </Link>
         </div>

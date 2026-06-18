@@ -3,6 +3,7 @@ import axios from "axios";
 // Create axios instance with base URL
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  withCredentials: true, // Required for sending/receiving HttpOnly cookies
   headers: {
     "Content-Type": "application/json",
   },
@@ -12,7 +13,6 @@ const API = axios.create({
 // Request interceptor to add token
 API.interceptors.request.use(
   (config) => {
-    // FIXED: Use "adminToken" instead of "token"
     const token = localStorage.getItem("adminToken");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -28,14 +28,18 @@ API.interceptors.request.use(
 API.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Handle unauthorized errors
-    if (error.response?.status === 401) {
+    // Only redirect to admin login on 401 if the user is on an admin/protected route.
+    // Public pages (/sectors, /feedback, /department, etc.) should NEVER be redirected.
+    const isAdminRoute = window.location.pathname.startsWith("/admin") ||
+      window.location.pathname.startsWith("/sector-dashboard") ||
+      window.location.pathname.startsWith("/feedback-analytics");
+
+    if (error.response?.status === 401 && isAdminRoute) {
       localStorage.removeItem("adminToken");
       localStorage.removeItem("adminAuthenticated");
       localStorage.removeItem("adminUser");
-      // Only redirect if not already on login page
-      if (!window.location.pathname.includes("/admin")) {
-        window.location.href = "/admin";
+      if (window.location.pathname !== "/admin/login") {
+        window.location.href = "/admin/login";
       }
     }
 

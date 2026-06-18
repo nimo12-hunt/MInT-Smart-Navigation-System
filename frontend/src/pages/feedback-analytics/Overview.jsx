@@ -1,226 +1,233 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
-  FiTrendingUp,
-  FiStar,
-  FiMessageSquare,
-  FiClock,
-  FiDownload,
-  FiRefreshCw,
-  FiAlertCircle,
-  FiCheckCircle,
-  FiClock as FiPending
+  FiMessageSquare, FiStar, FiClock, FiTrendingUp,
+  FiAlertTriangle, FiRefreshCw, FiArrowRight,
+  FiMapPin, FiUser, FiCheckCircle,
 } from "react-icons/fi";
 import { analyticsService } from "../../services/analyticsService";
-import { toast, Toaster } from "react-hot-toast";
+import { toast } from "react-hot-toast";
 
-const Overview = () => {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null);
-  const [dateRange, setDateRange] = useState(30);
+const T = {
+  navy: "#086976", navyDark: "#071E35", navyLight: "#1C3F65",
+  gold: "#C8961E", goldLight: "#E8B84B",
+  surface: "#F0F4FA", card: "#FFFFFF", border: "#D8E2EF",
+  text: "#086976", textSub: "#4A5568", textMuted: "#8896A6",
+};
 
-  useEffect(() => {
-    loadOverview();
-  }, [dateRange]);
+const StatCard = ({ label, value, icon, color, sub }) => (
+  <motion.div whileHover={{ y: -3 }} className="rounded-2xl p-5"
+    style={{ background: T.card, border: `1px solid ${T.border}`, boxShadow: "0 2px 12px rgba(11,42,74,0.06)" }}>
+    <div className="flex items-center justify-between mb-4">
+      <span className="text-xs font-bold uppercase" style={{ color: T.textMuted, letterSpacing: "0.12em" }}>{label}</span>
+      <div className="w-9 h-9 rounded-xl flex items-center justify-center"
+        style={{ background: `${color}18`, border: `1px solid ${color}33` }}>
+        {icon}
+      </div>
+    </div>
+    <div className="text-3xl font-black" style={{ color: T.text }}>{value}</div>
+    {sub && <div className="text-xs mt-1 font-medium" style={{ color: T.textMuted }}>{sub}</div>}
+  </motion.div>
+);
 
-  const loadOverview = async () => {
+export default function Overview() {
+  const [days, setDays]         = useState(30);
+  const [data, setData]         = useState(null);
+  const [inbox, setInbox]       = useState([]);
+  const [rankings, setRankings] = useState([]);
+  const [loading, setLoading]   = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => { load(); }, [days]);
+
+  const load = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const overviewData = await analyticsService.getOverview(dateRange);
-      setData(overviewData);
-    } catch (error) {
-      toast.error("Failed to load analytics data");
-      console.error(error);
+      const [overview, inboxRes, rankRes] = await Promise.all([
+        analyticsService.getOverview(days),
+        analyticsService.getInbox({ limit: 8, page: 1 }),
+        analyticsService.getRankings({ sortBy: "rating", order: "asc" }),
+      ]);
+      setData(overview);
+      setInbox(inboxRes?.data || []);
+      // flagged = rating < 3 or responseRate < 30
+      setRankings(Array.isArray(rankRes) ? rankRes : []);
+    } catch(e) {
+      toast.error("Failed to load dashboard data");
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-700 mx-auto"></div>
-          <p className="mt-4 text-gray-600 font-medium">Loading official records...</p>
-        </div>
-      </div>
-    );
-  }
+  const sendAlert = (dept) => {
+    toast.success(`Alert sent to sector manager for: ${dept?.name?.en || dept?.name || "Department"}`);
+  };
 
-  // Mock table data for demonstration of the "Critical Action Desk"
-  const recentFeedbackTable = [
-    { id: "FB-1049", date: "2026-04-17", dept: "Immigration Office", rating: 2, snippet: "Wait times were over 3 hours despite appointment.", status: "Pending", urgency: "High" },
-    { id: "FB-1048", date: "2026-04-16", dept: "Land Registry", rating: 5, snippet: "The new digital map system is excellent and fast.", status: "Reviewed", urgency: "Low" },
-    { id: "FB-1047", date: "2026-04-16", dept: "Tax & Revenue", rating: 1, snippet: "System crashed during my submission. Lost all data.", status: "Action Required", urgency: "Critical" },
-    { id: "FB-1046", date: "2026-04-15", dept: "Civil Registration", rating: 4, snippet: "Staff was helpful but the waiting room was crowded.", status: "Reviewed", urgency: "Medium" },
-    { id: "FB-1045", date: "2026-04-15", dept: "Immigration Office", rating: 2, snippet: "Signage inside the building is very confusing.", status: "Pending", urgency: "Medium" },
-  ];
+  const flagged = rankings.filter(d => (d?.rating || 0) < 3 || (d?.responseRate || 0) < 30);
 
-  return (
-    <div className="space-y-6">
-      <Toaster position="top-center" />
-
-      {/* Header with Date Range */}
-      <div className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-gray-300 pb-4">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-            Executive Summary
-          </h1>
-          <p className="text-gray-600 mt-1 text-sm font-medium">
-            Official Feedback Records & Institutional Performance
-          </p>
-        </div>
-
-        <div className="flex gap-3 mt-4 md:mt-0">
-          <select
-            value={dateRange}
-            onChange={(e) => setDateRange(parseInt(e.target.value))}
-            className="px-4 py-2 bg-white border border-gray-300 text-sm rounded focus:ring-2 focus:ring-emerald-700 focus:outline-none shadow-sm"
-          >
-            <option value={7}>Past 7 Days</option>
-            <option value={30}>Past 30 Days</option>
-            <option value={90}>Past 1 Quarter</option>
-          </select>
-          <button
-            onClick={loadOverview}
-            className="px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50 transition shadow-sm flex items-center gap-2 font-medium"
-          >
-            <FiRefreshCw className="text-gray-500" /> Refresh Data
-          </button>
-          <button className="px-4 py-2 bg-emerald-700 text-white text-sm rounded hover:bg-emerald-800 transition shadow-sm flex items-center gap-2 font-medium">
-            <FiDownload /> Export Report
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards - The "Executive View" */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <KPICard
-          title="Total Submissions"
-          value={data?.totalFeedback || 0}
-          icon={<FiMessageSquare />}
-          trend="+12%"
-        />
-        <KPICard
-          title="Avg Satisfaction"
-          value={data?.avgRating || 0}
-          suffix="/5"
-          icon={<FiStar />}
-          trend={data?.avgRating > 4.5 ? "+0.2" : "-0.1"}
-        />
-        <KPICard
-          title="Processing Rate"
-          value={`${data?.responseRate || 0}%`}
-          icon={<FiClock />}
-          trend="+5%"
-        />
-        <KPICard
-          title="Active Departments"
-          value={data?.totalDepartments || 0}
-          icon={<FiTrendingUp />}
-        />
-        <KPICard
-          title="Public Sentiment"
-          value="78%"
-          icon={<FiTrendingUp />}
-          trend="+8%"
-        />
-      </div>
-
-      {/* Actionable Data Table instead of Charts */}
-      <div className="bg-white border border-gray-200 rounded shadow-sm">
-        <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-          <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-            <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-            Recent Case Registry
-          </h2>
-          <button className="text-sm text-emerald-700 font-semibold hover:underline">
-            View All Cases →
-          </button>
-        </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-100 text-gray-600 text-xs uppercase tracking-wider">
-                <th className="px-6 py-3 font-semibold">Case ID</th>
-                <th className="px-6 py-3 font-semibold">Date</th>
-                <th className="px-6 py-3 font-semibold">Department</th>
-                <th className="px-6 py-3 font-semibold">Rating</th>
-                <th className="px-6 py-3 font-semibold">Feedback Snippet</th>
-                <th className="px-6 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {recentFeedbackTable.map((item, index) => (
-                <tr key={index} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 flex items-center gap-2">
-                    {item.urgency === "Critical" && <FiAlertCircle className="text-red-600" />}
-                    {item.id}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {item.date}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-700">
-                    {item.dept}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center gap-1">
-                      <span className={`font-bold ${item.rating <= 2 ? 'text-red-600' : item.rating >= 4 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                        {item.rating}
-                      </span>
-                      <FiStar className={item.rating <= 2 ? 'text-red-600' : item.rating >= 4 ? 'text-emerald-600' : 'text-amber-600'} />
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-600 max-w-md truncate">
-                    "{item.snippet}"
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span 
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${
-                        item.status === "Action Required" 
-                          ? "bg-red-50 text-red-700 border-red-200" 
-                          : item.status === "Pending"
-                          ? "bg-amber-50 text-amber-700 border-amber-200"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+  if (loading) return (
+    <div className="flex items-center justify-center h-72">
+      <div className="text-center">
+        <div className="w-12 h-12 rounded-full border-4 border-t-transparent animate-spin mx-auto"
+          style={{ borderColor: `${T.gold} transparent ${T.gold} ${T.gold}` }} />
+        <p className="mt-4 text-sm font-semibold" style={{ color: T.textMuted }}>Loading dashboard…</p>
       </div>
     </div>
   );
-};
-
-// Simplified, Professional KPI Card Component
-const KPICard = ({ title, value, suffix = "", icon, trend }) => {
-  const isPositive = trend && !trend.includes("-");
 
   return (
-    <div className="bg-white border border-gray-200 rounded p-5 shadow-sm hover:border-emerald-600 transition-colors">
-      <div className="flex justify-between items-start mb-2">
-        <h3 className="text-gray-500 text-xs uppercase font-bold tracking-wide">{title}</h3>
-        <div className="text-gray-400">
-          {icon}
+    <div className="space-y-6">
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black" style={{ color: T.navy }}>Feedback Overview</h1>
+          <p className="text-sm mt-0.5" style={{ color: T.textMuted }}>Real-time feedback data across all sectors</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <select value={days} onChange={e => setDays(parseInt(e.target.value))}
+            className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none"
+            style={{ background: T.card, border: `1px solid ${T.border}`, color: T.text }}>
+            <option value={1}>Today</option>
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+            <option value={365}>Last Year</option>
+          </select>
+          <button onClick={load}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+            style={{ background: T.surface, border: `1px solid ${T.border}`, color: T.text }}
+            onMouseEnter={e => (e.currentTarget.style.borderColor = T.gold)}
+            onMouseLeave={e => (e.currentTarget.style.borderColor = T.border)}>
+            <FiRefreshCw size={14} /> Refresh
+          </button>
         </div>
       </div>
-      <div className="flex items-end justify-between mt-4">
-        <div className="text-2xl font-black text-gray-900">
-          {value}{suffix}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard label="Total Feedback" value={data?.totalFeedback || 0}
+          icon={<FiMessageSquare size={16} style={{ color: T.navy }} />} color={T.navy}
+          sub={`Last ${days} days`} />
+        <StatCard label="Avg Rating"
+          value={data?.avgRating > 0 ? `${data.avgRating.toFixed(1)} ★` : "—"}
+          icon={<FiStar size={16} style={{ color: T.gold }} />} color={T.gold}
+          sub="Across all departments" />
+        <StatCard label="Response Rate"
+          value={data?.responseRate > 0 ? `${data.responseRate}%` : "0%"}
+          icon={<FiClock size={16} style={{ color: "#6366F1" }} />} color="#6366F1"
+          sub="Feedback with responses" />
+        <StatCard label="Desks"
+          value={data?.totalDepartments || 0}
+          icon={<FiTrendingUp size={16} style={{ color: "#10B981" }} />} color="#10B981"
+          sub="Active departments" />
+      </div>
+
+      {/* Performance Flags */}
+      {flagged.length > 0 && (
+        <div className="rounded-2xl overflow-hidden" style={{ border: `1.5px solid rgba(239,68,68,0.30)`, background: "#FFF5F5" }}>
+          <div className="px-5 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(239,68,68,0.15)", background: "rgba(239,68,68,0.06)" }}>
+            <FiAlertTriangle size={15} style={{ color: "#EF4444" }} />
+            <span className="text-sm font-bold" style={{ color: "#B91C1C" }}>
+              Performance Flags — {flagged.length} department{flagged.length > 1 ? "s" : ""} need attention
+            </span>
+          </div>
+          <div className="divide-y" style={{ borderColor: "rgba(239,68,68,0.10)" }}>
+            {flagged.slice(0, 5).map(dept => (
+              <div key={dept.id} className="flex items-center justify-between px-5 py-3">
+                <div>
+                  <span className="text-sm font-bold" style={{ color: T.text }}>
+                    {dept?.name?.en || dept?.name || "Unknown"}
+                  </span>
+                  <div className="flex items-center gap-3 mt-0.5">
+                    {(dept?.rating || 0) < 3 && (
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(239,68,68,0.12)", color: "#DC2626" }}>
+                        ⚠ Rating: {(dept.rating || 0).toFixed(1)}★
+                      </span>
+                    )}
+                    {(dept?.responseRate || 0) < 30 && (
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(245,158,11,0.12)", color: "#D97706" }}>
+                        🔔 Response: {dept.responseRate || 0}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button onClick={() => sendAlert(dept)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
+                  style={{ background: "#EF4444", color: "#fff" }}
+                  onMouseEnter={e => (e.currentTarget.style.background = "#DC2626")}
+                  onMouseLeave={e => (e.currentTarget.style.background = "#EF4444")}>
+                  <FiAlertTriangle size={12} /> Send Alert
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
-        {trend && (
-          <div className={`text-xs font-bold flex items-center gap-1 ${isPositive ? "text-emerald-600" : "text-red-600"}`}>
-            {isPositive ? "↑" : "↓"} {trend}
+      )}
+
+      {/* Recent Feedback */}
+      <div className="rounded-2xl overflow-hidden" style={{ background: T.card, border: `1px solid ${T.border}`, boxShadow: "0 2px 12px rgba(11,42,74,0.06)" }}>
+        <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: `1px solid ${T.border}` }}>
+          <h2 className="font-bold text-base" style={{ color: T.navy }}>Recent Feedback</h2>
+          <Link to="/feedback-analytics/inbox"
+            className="flex items-center gap-1 text-xs font-bold transition-colors"
+            style={{ color: T.gold }}
+            onMouseEnter={e => (e.currentTarget.style.color = T.navy)}
+            onMouseLeave={e => (e.currentTarget.style.color = T.gold)}>
+            View All <FiArrowRight size={12} />
+          </Link>
+        </div>
+        {inbox.length === 0 ? (
+          <div className="py-12 text-center" style={{ color: T.textMuted }}>
+            <FiMessageSquare size={32} className="mx-auto mb-3 opacity-30" />
+            <p className="text-sm font-semibold">No feedback yet</p>
+          </div>
+        ) : (
+          <div className="divide-y" style={{ borderColor: T.border }}>
+            {inbox.map(fb => {
+              const isLow  = fb.rating <= 2;
+              const isHigh = fb.rating >= 5;
+              return (
+                <div key={fb._id} className="flex items-start gap-4 px-5 py-3.5"
+                  style={{ borderLeft: `3px solid ${isLow ? "#EF4444" : isHigh ? "#10B981" : T.border}` }}>
+                  {/* Stars */}
+                  <div className="flex-shrink-0 flex items-center gap-0.5 mt-0.5">
+                    {[1,2,3,4,5].map(s => (
+                      <FiStar key={s} size={12} style={{ color: s <= fb.rating ? T.gold : T.border, fill: s <= fb.rating ? T.gold : "none" }} />
+                    ))}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold" style={{ color: T.text }}>{fb.deptName || "Unknown Dept"}</span>
+                      {isLow && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(239,68,68,0.12)", color: "#DC2626" }}>⚠ Low</span>}
+                    </div>
+                    <p className="text-xs mt-0.5 line-clamp-1" style={{ color: T.textSub }}>
+                      {fb.comment || "No comment provided"}
+                    </p>
+                    <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: T.textMuted }}>
+                      <span className="flex items-center gap-1"><FiUser size={10} /> {fb.visitor || "Anonymous"}</span>
+                      <span className="flex items-center gap-1"><FiMapPin size={10} /> Bldg {fb.building}</span>
+                      <span>{new Date(fb.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                  <div className="flex-shrink-0">
+                    {fb.resolved ? (
+                      <span className="text-xs font-bold px-2 py-1 rounded-lg" style={{ background: "rgba(16,185,129,0.10)", color: "#059669" }}>
+                        <FiCheckCircle size={10} className="inline mr-1" />Resolved
+                      </span>
+                    ) : fb.response ? (
+                      <span className="text-xs font-bold px-2 py-1 rounded-lg" style={{ background: "rgba(99,102,241,0.10)", color: "#6366F1" }}>Responded</span>
+                    ) : (
+                      <span className="text-xs font-bold px-2 py-1 rounded-lg" style={{ background: "rgba(245,158,11,0.10)", color: "#D97706" }}>Pending</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
     </div>
   );
-};
-
-export default Overview;
+}

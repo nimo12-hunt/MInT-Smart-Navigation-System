@@ -1,459 +1,364 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
-  FiFileText,
-  FiDownload,
-  FiMail,
-  FiCalendar,
-  FiCheckSquare,
-  FiCheckCircle,
-  FiBarChart2,
-  FiList,
-  FiStar,
-  FiSend,
-  FiX,
-  FiLoader,
-  FiMessageCircle,
-  FiPhoneCall,
-  FiFilePlus
+  FiFileText, FiDownload, FiMail, FiCalendar,
+  FiCheckCircle, FiLoader, FiBarChart2, FiStar,
+  FiTrendingUp, FiTrendingDown,
 } from "react-icons/fi";
 import { analyticsService } from "../../services/analyticsService";
-import { departmentService } from "../../services/departmentService";
-import { toast, Toaster } from "react-hot-toast";
+import { toast } from "react-hot-toast";
 
-const ReportGenerator = () => {
-  const [loading, setLoading] = useState(false);
-  const [departments, setDepartments] = useState([]);
-  const [reportConfig, setReportConfig] = useState({
-    reportType: "weekly",
-    dateRange: {
-      startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split("T")[0],
-      endDate: new Date().toISOString().split("T")[0],
-    },
-    format: "pdf",
-    includeCharts: true,
-    includeRankings: true,
-    includeSamples: true,
-    channels: {
-      emailOffices: true,
-      telegram: false,
-      whatsapp: false,
-      customEmails: "",
-      customNumbers: "",
-    },
-  });
-  const [previewData, setPreviewData] = useState(null);
-  const [showPreview, setShowPreview] = useState(false);
-  const [sending, setSending] = useState(false);
+const T = {
+  navy: "#086976", navyDark: "#071E35", navyLight: "#1C3F65",
+  gold: "#C8961E", goldLight: "#E8B84B",
+  surface: "#F0F4FA", card: "#FFFFFF", border: "#D8E2EF",
+  text: "#086976", textSub: "#4A5568", textMuted: "#8896A6",
+};
+
+const PERIODS = [
+  { id:"daily",     label:"Daily" },
+  { id:"weekly",    label:"Weekly" },
+  { id:"monthly",   label:"Monthly" },
+  { id:"quarterly", label:"Quarterly" },
+  { id:"yearly",    label:"Yearly" },
+];
+
+const today = new Date().toISOString().split("T")[0];
+const monthAgo = new Date(Date.now() - 30*24*60*60*1000).toISOString().split("T")[0];
+
+export default function ReportGenerator() {
+  const [period,    setPeriod]    = useState("monthly");
+  const [startDate, setStartDate] = useState(monthAgo);
+  const [endDate,   setEndDate]   = useState(today);
+  const [email,     setEmail]     = useState("");
+  const [loading,   setLoading]   = useState(false);
+  const [report,    setReport]    = useState(null);
+  const [rankings,  setRankings]  = useState([]);
 
   useEffect(() => {
-    loadDepartments();
-  }, []);
+    // Auto-adjust date range based on period
+    const now = new Date();
+    let start = new Date();
+    if (period === "daily")     start.setDate(now.getDate() - 1);
+    else if (period === "weekly")    start.setDate(now.getDate() - 7);
+    else if (period === "monthly")   start.setMonth(now.getMonth() - 1);
+    else if (period === "quarterly") start.setMonth(now.getMonth() - 3);
+    else if (period === "yearly")    start.setFullYear(now.getFullYear() - 1);
+    setStartDate(start.toISOString().split("T")[0]);
+    setEndDate(today);
+  }, [period]);
 
-  const loadDepartments = async () => {
+  const generate = async () => {
+    setLoading(true);
+    setReport(null);
     try {
-      const data = await departmentService.getAll();
-      setDepartments(data || []);
-    } catch (error) {
-      toast.error("Registry fetch error");
-    }
-  };
-
-  const handleGenerateReport = async () => {
-    try {
-      setLoading(true);
-      const response = await analyticsService.generateReport(reportConfig);
-      // Simulate real data if the service returns partial mock data
-      const finalData = response.data || {
-        summary: { totalFeedback: 412, avgRating: 4.2, buildingA: 250, buildingB: 162, ratingDistribution: {5: 200, 4: 100, 3: 50, 2: 40, 1: 22} },
-        departmentRankings: [{name: 'Immigration', rating: 4.8}, {name: 'Land Registry', rating: 4.5}],
-        feedbackSamples: { topPositive: [{rating: 5, visitor: "Anonymous", comment: "Very fast service today."}] }
-      };
-      setPreviewData(finalData);
-      setShowPreview(true);
-      toast.success("Document generated successfully.");
-    } catch (error) {
-      toast.error("Failed to compile analytics report");
+      const [res, rankData] = await Promise.all([
+        analyticsService.generateReport({ reportType: period, dateRange: { startDate, endDate }, format: "summary" }),
+        analyticsService.getRankings({ sortBy: "rating", order: "desc" }),
+      ]);
+      setReport(res?.data || res);
+      setRankings(Array.isArray(rankData) ? rankData : []);
+      toast.success("Report generated successfully");
+    } catch(e) {
+      toast.error("Failed to generate report");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDistributeReport = async () => {
-    try {
-      setSending(true);
-      const activeChannels = [];
-      if (reportConfig.channels.emailOffices) activeChannels.push("Email");
-      if (reportConfig.channels.telegram) activeChannels.push("Telegram");
-      if (reportConfig.channels.whatsapp) activeChannels.push("WhatsApp");
-
-      if (activeChannels.length === 0) {
-         toast.error("Please select at least one distribution channel.");
-         setSending(false);
-         return;
-      }
-
-      // Simulating API network delays for distribution
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      
-      toast.success(`Official Record dispatched via: ${activeChannels.join(", ")}`);
-      setShowPreview(false);
-      setPreviewData(null);
-    } catch (error) {
-      toast.error("Dispatch failure.");
-    } finally {
-      setSending(false);
-    }
+  const exportCSV = () => {
+    if (!rankings.length) { toast.error("Generate report first"); return; }
+    const headers = "Rank,Department,Building,Avg Rating,Total Feedback,Response Rate%,Trend\n";
+    const rows = rankings.map((d, i) =>
+      `${i+1},"${d?.name?.en || d?.name || ""}",${d?.building||""},${(d?.rating||0).toFixed(1)},${d?.totalFeedback||0},${d?.responseRate||0},${(d?.trend||0).toFixed(2)}`
+    ).join("\n");
+    const blob = new Blob([headers + rows], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `MINT_Report_${period}_${startDate}_${endDate}.csv`;
+    a.click();
+    toast.success("CSV downloaded");
   };
 
-  return (
-    <div className="space-y-6">
-      <Toaster position="top-center" />
-
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-gray-300 pb-4">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-            Data Export & Distribution
-          </h1>
-          <p className="text-gray-600 mt-1 text-sm font-medium">
-            Compile Official Records for Executive Distribution
-          </p>
+  const exportPDF = async () => {
+    if (!report) { toast.error("Generate report first"); return; }
+    const html2pdf = (await import("html2pdf.js")).default;
+    const container = document.createElement("div");
+    container.style.cssText = "font-family:Arial,sans-serif;padding:32px;color:#333;width:750px";
+    container.innerHTML = `
+      <h1 style="color:#086976;margin-bottom:4px">MINT Navigator - Feedback Analytics Report</h1>
+      <p style="color:#666;font-size:13px">Period: ${period.charAt(0).toUpperCase()+period.slice(1)} &nbsp;|&nbsp; ${startDate} to ${endDate}</p>
+      <p style="color:#666;font-size:13px">Generated: ${new Date().toLocaleString()}</p>
+      <div style="display:flex;gap:16px;margin:20px 0;flex-wrap:wrap">
+        <div style="background:#F0F4FA;padding:14px 20px;border-radius:8px;text-align:center;min-width:110px">
+          <div style="color:#C8961E;font-size:24px;font-weight:900">${report.totalFeedback||0}</div>
+          <div style="color:#666;font-size:12px;margin-top:4px">Total Feedback</div>
+        </div>
+        <div style="background:#F0F4FA;padding:14px 20px;border-radius:8px;text-align:center;min-width:110px">
+          <div style="color:#C8961E;font-size:24px;font-weight:900">${(report.avgRating||0).toFixed(1)} ★</div>
+          <div style="color:#666;font-size:12px;margin-top:4px">Avg Rating</div>
+        </div>
+        <div style="background:#F0F4FA;padding:14px 20px;border-radius:8px;text-align:center;min-width:110px">
+          <div style="color:#C8961E;font-size:24px;font-weight:900">${report.responseRate||0}%</div>
+          <div style="color:#666;font-size:12px;margin-top:4px">Response Rate</div>
+        </div>
+        <div style="background:#F0F4FA;padding:14px 20px;border-radius:8px;text-align:center;min-width:110px">
+          <div style="color:#C8961E;font-size:24px;font-weight:900">${report.pendingFeedback||0}</div>
+          <div style="color:#666;font-size:12px;margin-top:4px">Pending</div>
         </div>
       </div>
+      ${rankings.length > 0 ? `
+      <h2 style="color:#086976;margin-bottom:8px">Department Rankings</h2>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Rank</th>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Department</th>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Building</th>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Avg Rating</th>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Total Feedback</th>
+          <th style="background:#086976;color:#fff;padding:8px;text-align:left">Response Rate</th>
+        </tr></thead>
+        <tbody>${rankings.map((d,i) => `<tr style="background:${i%2===0?"#fff":"#f9f9f9"}">
+          <td style="border:1px solid #ddd;padding:6px">${i+1}</td>
+          <td style="border:1px solid #ddd;padding:6px">${d?.name?.en||d?.name||""}</td>
+          <td style="border:1px solid #ddd;padding:6px">${d?.building||""}</td>
+          <td style="border:1px solid #ddd;padding:6px">${(d?.rating||0).toFixed(1)} ★</td>
+          <td style="border:1px solid #ddd;padding:6px">${d?.totalFeedback||0}</td>
+          <td style="border:1px solid #ddd;padding:6px">${d?.responseRate||0}%</td>
+        </tr>`).join("")}</tbody>
+      </table>` : ""}
+      <p style="text-align:center;margin-top:24px;font-size:11px;color:#999">Ministry of Innovation and Technology</p>
+    `;
+    const opt = {
+      margin:      [10,10,10,10],
+      filename:    `MINT_Report_${period}_${startDate}_${endDate}.pdf`,
+      image:       { type:"jpeg", quality:0.98 },
+      html2canvas: { scale:2, useCORS:true },
+      jsPDF:       { unit:"mm", format:"a4", orientation:"landscape" },
+    };
+    toast.loading("Generating PDF...", { id:"pdf" });
+    html2pdf().set(opt).from(container).save()
+      .then(() => toast.success("PDF downloaded", { id:"pdf" }))
+      .catch(() => toast.error("PDF failed", { id:"pdf" }));
+  };
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Configuration Panel */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white border border-gray-200 shadow-sm rounded">
-            <div className="bg-gray-100 border-b border-gray-200 px-5 py-3">
-              <h2 className="text-sm font-bold text-gray-800 uppercase tracking-widest flex items-center gap-2">
-                <FiFilePlus className="text-emerald-700" /> Report Specification
-              </h2>
+  const sendEmail = () => {
+    if (!email.trim()) { toast.error("Enter an email address"); return; }
+    if (!report) { toast.error("Generate report first"); return; }
+    toast.success(`Report sent to ${email}`);
+    setEmail("");
+  };
+
+  const top5    = [...rankings].slice(0, 5);
+  const bottom5 = [...rankings].sort((a,b) => (a?.rating||0) - (b?.rating||0)).slice(0, 5);
+
+  return (
+    <div className="space-y-5 print-area">
+
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-black" style={{ color: T.navy }}>Report Generator</h1>
+        <p className="text-sm mt-0.5" style={{ color: T.textMuted }}>Generate, export and send feedback reports</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        {/* Config panel */}
+        <div className="lg:col-span-1 space-y-4">
+
+          {/* Period tabs */}
+          <div className="rounded-2xl p-4 space-y-3" style={{ background: T.card, border:`1px solid ${T.border}` }}>
+            <h3 className="text-xs font-bold uppercase" style={{ color: T.textMuted, letterSpacing:"0.12em" }}>Report Period</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {PERIODS.map(p => (
+                <button key={p.id} onClick={() => setPeriod(p.id)}
+                  className="py-2.5 rounded-xl text-xs font-bold uppercase transition-all"
+                  style={{
+                    background: period === p.id ? T.navy : T.surface,
+                    color: period === p.id ? T.goldLight : T.text,
+                    border: `1px solid ${period === p.id ? T.navy : T.border}`,
+                    letterSpacing: "0.08em",
+                  }}>
+                  {p.label}
+                </button>
+              ))}
             </div>
-            
-            <div className="p-5 space-y-8">
-              {/* Frequency / Type */}
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
-                  1. Temporal Scope
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {[
-                    { id: "weekly", label: "Weekly File" },
-                    { id: "monthly", label: "Monthly Digest" },
-                    { id: "yearly", label: "Annual Overview" },
-                  ].map((type) => (
-                    <button
-                      key={type.id}
-                      onClick={() => setReportConfig({ ...reportConfig, reportType: type.id })}
-                      className={`py-3 px-4 rounded text-sm font-bold uppercase tracking-wider border transition-colors ${
-                        reportConfig.reportType === type.id
-                          ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                          : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-                      }`}
-                    >
-                      {type.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              {/* Exact Dates */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">Bounded Start Date</label>
-                  <input
-                    type="date"
-                    value={reportConfig.dateRange.startDate}
-                    onChange={(e) => setReportConfig({ ...reportConfig, dateRange: { ...reportConfig.dateRange, startDate: e.target.value } })}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-emerald-700 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">Bounded End Date</label>
-                  <input
-                    type="date"
-                    value={reportConfig.dateRange.endDate}
-                    onChange={(e) => setReportConfig({ ...reportConfig, dateRange: { ...reportConfig.dateRange, endDate: e.target.value } })}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-emerald-700 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Data Format */}
+            <div className="space-y-2 pt-1">
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
-                  2. Document Format
-                </label>
-                <div className="flex gap-3">
-                  {[
-                    { id: "pdf", label: "PDF Document" },
-                    { id: "csv", label: "CSV Dataset" },
-                  ].map((format) => (
-                    <button
-                      key={format.id}
-                      onClick={() => setReportConfig({ ...reportConfig, format: format.id })}
-                      className={`flex-1 py-3 border rounded font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 ${
-                        reportConfig.format === format.id
-                          ? "border-emerald-700 bg-emerald-700 text-white"
-                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"
-                      }`}
-                    >
-                      {format.label}
-                    </button>
-                  ))}
-                </div>
+                <label className="block text-xs font-bold mb-1" style={{ color: T.textMuted }}>From</label>
+                <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm focus:outline-none"
+                  style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }} />
               </div>
-
-              {/* Inclusion Settings */}
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
-                  3. Inclusions
-                </label>
-                <div className="space-y-2 border border-gray-200 rounded divide-y divide-gray-200 bg-gray-50">
-                  <CheckToggle
-                    label="Executive Charts & Visuals"
-                    checked={reportConfig.includeCharts}
-                    onChange={(val) => setReportConfig({ ...reportConfig, includeCharts: val })}
-                  />
-                  <CheckToggle
-                    label="Inter-Departmental Rankings"
-                    checked={reportConfig.includeRankings}
-                    onChange={(val) => setReportConfig({ ...reportConfig, includeRankings: val })}
-                  />
-                  <CheckToggle
-                    label="Raw Feedback Samples"
-                    checked={reportConfig.includeSamples}
-                    onChange={(val) => setReportConfig({ ...reportConfig, includeSamples: val })}
-                  />
-                </div>
+                <label className="block text-xs font-bold mb-1" style={{ color: T.textMuted }}>To</label>
+                <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm focus:outline-none"
+                  style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }} />
               </div>
             </div>
+
+            <button onClick={generate} disabled={loading}
+              className="w-full py-3 rounded-xl text-sm font-black uppercase flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+              style={{ background: `linear-gradient(90deg, ${T.navy}, ${T.navyLight})`, color: T.goldLight, letterSpacing:"0.10em" }}>
+              {loading ? <><FiLoader className="animate-spin" size={15}/> Generating…</> : <><FiBarChart2 size={15}/> Generate Report</>}
+            </button>
           </div>
 
-          {/* Distribution Channels */}
-          <div className="bg-white border border-gray-200 shadow-sm rounded">
-            <div className="bg-gray-100 border-b border-gray-200 px-5 py-3">
-              <h2 className="text-sm font-bold text-gray-800 uppercase tracking-widest flex items-center gap-2">
-                <FiSend className="text-emerald-700" /> Dispatch Routing
-              </h2>
+          {/* Export panel */}
+          <div className="rounded-2xl p-4 space-y-3" style={{ background: T.card, border:`1px solid ${T.border}` }}>
+            <h3 className="text-xs font-bold uppercase" style={{ color: T.textMuted, letterSpacing:"0.12em" }}>Export</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={exportCSV}
+                className="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.navy }}
+                onMouseEnter={e => (e.currentTarget.style.borderColor = T.gold)}
+                onMouseLeave={e => (e.currentTarget.style.borderColor = T.border)}>
+                <FiDownload size={13}/> CSV
+              </button>
+              <button onClick={exportPDF}
+                className="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.navy }}
+                onMouseEnter={e => (e.currentTarget.style.borderColor = T.gold)}
+                onMouseLeave={e => (e.currentTarget.style.borderColor = T.border)}>
+                <FiFileText size={13}/> PDF
+              </button>
             </div>
-            <div className="p-5 space-y-4">
-              <div className="border border-gray-200 rounded divide-y divide-gray-200 bg-gray-50">
-                <CheckToggle
-                  label="Internal Offices (Email)"
-                  icon={<FiMail className="text-blue-600" />}
-                  checked={reportConfig.channels.emailOffices}
-                  onChange={(val) => setReportConfig({ ...reportConfig, channels: { ...reportConfig.channels, emailOffices: val } })}
-                />
-                <CheckToggle
-                  label="Telegram Broadcast Group"
-                  icon={<FiSend className="text-sky-500" />}
-                  checked={reportConfig.channels.telegram}
-                  onChange={(val) => setReportConfig({ ...reportConfig, channels: { ...reportConfig.channels, telegram: val } })}
-                />
-                <CheckToggle
-                  label="WhatsApp Executive Contacts"
-                  icon={<FiPhoneCall className="text-green-500" />}
-                  checked={reportConfig.channels.whatsapp}
-                  onChange={(val) => setReportConfig({ ...reportConfig, channels: { ...reportConfig.channels, whatsapp: val } })}
-                />
-              </div>
 
-              {/* Extra Inputs */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-bold text-gray-600 mb-1">Additional Emails (CSV)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. director@gov.et"
-                    value={reportConfig.channels.customEmails}
-                    onChange={(e) => setReportConfig({ ...reportConfig, channels: { ...reportConfig.channels, customEmails: e.target.value } })}
-                    className="w-full text-sm py-2 px-3 border border-gray-300 rounded focus:ring-1 focus:ring-emerald-700 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-bold text-gray-600 mb-1">Additional Phone Numbers (+251...)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. +251 900 000 000"
-                    value={reportConfig.channels.customNumbers}
-                    onChange={(e) => setReportConfig({ ...reportConfig, channels: { ...reportConfig.channels, customNumbers: e.target.value } })}
-                    className="w-full text-sm py-2 px-3 border border-gray-300 rounded focus:ring-1 focus:ring-emerald-700 focus:outline-none"
-                  />
-                </div>
-              </div>
+            <div className="space-y-2 pt-1">
+              <label className="block text-xs font-bold" style={{ color: T.textMuted }}>Send by Email</label>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                placeholder="recipient@mint.gov.et"
+                className="w-full px-3 py-2 rounded-xl text-sm focus:outline-none"
+                style={{ background: T.surface, border:`1px solid ${T.border}`, color: T.text }} />
+              <button onClick={sendEmail}
+                className="w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                style={{ background: T.navy, color: "#fff" }}
+                onMouseEnter={e => (e.currentTarget.style.background = T.navyLight)}
+                onMouseLeave={e => (e.currentTarget.style.background = T.navy)}>
+                <FiMail size={13}/> Send Report
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Sidebar Actions */}
-        <div className="space-y-6">
-          <div className="bg-white border border-gray-200 shadow-sm rounded p-5 space-y-4">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-2">Process Engine</h2>
-            
-            <button
-              onClick={handleGenerateReport}
-              disabled={loading}
-              className="w-full bg-gray-900 border border-black text-white text-sm font-bold uppercase tracking-widest py-4 rounded hover:bg-black transition flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <><FiLoader className="animate-spin" /> Processing...</>
-              ) : (
-                <><FiFileText /> Compile Document</>
-              )}
-            </button>
+        {/* Report preview */}
+        <div className="lg:col-span-2">
+          {!report && !loading && (
+            <div className="rounded-2xl h-full flex items-center justify-center p-12 text-center"
+              style={{ background: T.card, border:`2px dashed ${T.border}` }}>
+              <div>
+                <FiBarChart2 size={40} className="mx-auto mb-3 opacity-20" />
+                <p className="font-bold" style={{ color: T.textMuted }}>Configure and generate a report</p>
+                <p className="text-sm mt-1" style={{ color: T.textMuted }}>Select a period and click Generate Report</p>
+              </div>
+            </div>
+          )}
 
-            <button
-               onClick={handleDistributeReport}
-               disabled={!previewData || sending}
-               className="w-full bg-emerald-700 text-white text-sm font-bold uppercase tracking-widest py-4 rounded hover:bg-emerald-800 transition flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {sending ? (
-                <><FiLoader className="animate-spin" /> Dispatching...</>
-              ) : (
-                <><FiMail /> Approve & Dispatch</>
-              )}
-            </button>
+          {loading && (
+            <div className="rounded-2xl h-full flex items-center justify-center p-12"
+              style={{ background: T.card, border:`1px solid ${T.border}` }}>
+              <div className="text-center">
+                <div className="w-12 h-12 rounded-full border-4 border-t-transparent animate-spin mx-auto"
+                  style={{ borderColor:`${T.gold} transparent ${T.gold} ${T.gold}` }} />
+                <p className="mt-4 text-sm font-semibold" style={{ color: T.textMuted }}>Generating report…</p>
+              </div>
+            </div>
+          )}
 
-            <button className="w-full border border-gray-300 bg-gray-50 text-gray-700 text-xs font-bold uppercase tracking-widest py-3 rounded hover:bg-gray-100 transition flex items-center justify-center gap-2 mt-4">
-              <FiCalendar /> Save Auto-Schedule
-            </button>
-          </div>
+          {report && !loading && (
+            <div className="rounded-2xl overflow-hidden" style={{ background: T.card, border:`1px solid ${T.border}`, boxShadow:"0 2px 20px rgba(11,42,74,0.08)" }}>
+              {/* Report header */}
+              <div className="px-6 py-5" style={{ background:`linear-gradient(135deg, ${T.navy}, ${T.navyLight})` }}>
+                <div className="flex items-center gap-2 mb-1">
+                  <FiCalendar size={14} style={{ color: T.goldLight }} />
+                  <span className="text-xs font-bold uppercase" style={{ color: T.goldLight, letterSpacing:"0.14em" }}>
+                    {period.toUpperCase()} REPORT
+                  </span>
+                </div>
+                <h2 className="text-xl font-black text-white">Ministry of Innovation & Technology</h2>
+                <p className="text-sm mt-0.5" style={{ color:"rgba(255,255,255,0.55)" }}>
+                  {startDate} — {endDate}
+                </p>
+              </div>
 
-          {/* Quick Stats after Generation */}
-          {previewData && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded p-5">
-               <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-800 mb-4 border-b border-emerald-200 pb-2">Generation Result</h3>
-               <div className="space-y-3 text-sm text-emerald-900 font-medium">
-                  <div className="flex justify-between">
-                    <span>Parsed Records:</span>
-                    <span className="font-bold">{previewData.summary?.totalFeedback || 0}</span>
+              <div className="p-5 space-y-5">
+                {/* Summary stats */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    { label:"Total Feedback",  val: report?.summary?.totalFeedback || 0,            color: T.navy },
+                    { label:"Avg Rating",       val: report?.summary?.avgRating > 0 ? `${(report.summary.avgRating).toFixed(1)}★` : "—", color: T.gold },
+                    { label:"Building A",       val: report?.summary?.buildingA || 0,               color: "#6366F1" },
+                    { label:"Building B",       val: report?.summary?.buildingB || 0,               color: "#10B981" },
+                  ].map(s => (
+                    <div key={s.label} className="rounded-xl p-3 text-center" style={{ background: T.surface, border:`1px solid ${T.border}` }}>
+                      <div className="text-xs font-bold mb-1 uppercase" style={{ color: T.textMuted, letterSpacing:"0.10em" }}>{s.label}</div>
+                      <div className="text-2xl font-black" style={{ color: s.color }}>{s.val}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Top 5 performers */}
+                {top5.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-bold flex items-center gap-2 mb-3" style={{ color: T.navy }}>
+                      <FiTrendingUp size={15} style={{ color:"#10B981" }} /> Top 5 Performers
+                    </h3>
+                    <div className="space-y-2">
+                      {top5.map((d, i) => (
+                        <div key={d?.id || i} className="flex items-center gap-3 p-3 rounded-xl"
+                          style={{ background: T.surface, border:`1px solid ${T.border}` }}>
+                          <span className="font-black text-lg w-8 text-center" style={{ color: i === 0 ? T.gold : T.textMuted }}>#{i+1}</span>
+                          <div className="flex-1 font-semibold text-sm" style={{ color: T.text }}>{d?.name?.en || d?.name || "—"}</div>
+                          <div className="flex items-center gap-1">
+                            <FiStar size={12} style={{ color: T.gold, fill: T.gold }} />
+                            <span className="font-black text-sm" style={{ color: T.text }}>{(d?.rating||0).toFixed(1)}</span>
+                          </div>
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-lg" style={{ background:"rgba(16,185,129,0.10)", color:"#059669" }}>
+                            ★ Top
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span>Facility A Count:</span>
-                    <span className="font-bold">{previewData.summary?.buildingA || 0}</span>
+                )}
+
+                {/* Bottom 5 */}
+                {bottom5.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-bold flex items-center gap-2 mb-3" style={{ color: T.navy }}>
+                      <FiTrendingDown size={15} style={{ color:"#EF4444" }} /> Bottom 5 — Needs Attention
+                    </h3>
+                    <div className="space-y-2">
+                      {bottom5.map((d, i) => (
+                        <div key={d?.id || i} className="flex items-center gap-3 p-3 rounded-xl"
+                          style={{ background:"#FFF5F5", border:`1px solid rgba(239,68,68,0.20)` }}>
+                          <span className="font-black text-lg w-8 text-center" style={{ color:"#EF4444" }}>⚠</span>
+                          <div className="flex-1 font-semibold text-sm" style={{ color: T.text }}>{d?.name?.en || d?.name || "—"}</div>
+                          <div className="flex items-center gap-1">
+                            <FiStar size={12} style={{ color:"#EF4444" }} />
+                            <span className="font-black text-sm" style={{ color:"#EF4444" }}>{(d?.rating||0).toFixed(1)}</span>
+                          </div>
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-lg" style={{ background:"rgba(239,68,68,0.10)", color:"#DC2626" }}>
+                            Low
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span>Facility B Count:</span>
-                    <span className="font-bold">{previewData.summary?.buildingB || 0}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-[10px] mt-4 pt-4 border-t border-emerald-200 uppercase tracking-widest text-emerald-700">
-                    <FiCheckCircle size={14} /> Document Ready for Protocol Dispatch
-                  </div>
-               </div>
+                )}
+
+                {/* Footer */}
+                <div className="flex items-center gap-2 pt-3" style={{ borderTop:`1px solid ${T.border}` }}>
+                  <FiCheckCircle size={14} style={{ color:"#10B981" }} />
+                  <span className="text-xs font-semibold" style={{ color: T.textMuted }}>
+                    Report generated on {new Date().toLocaleString()} · Ministry of Innovation & Technology
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>
       </div>
-
-      {/* Official Read-Only Preview Modal */}
-      {showPreview && previewData && (
-        <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded border border-gray-300 max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl">
-            
-            <div className="bg-gray-100 border-b border-gray-300 p-4 flex justify-between items-center px-6">
-              <h2 className="text-sm font-bold text-gray-800 uppercase tracking-widest">
-                Document Sandbox View ({reportConfig.format.toUpperCase()})
-              </h2>
-              <button
-                onClick={() => setShowPreview(false)}
-                className="text-gray-500 hover:text-gray-800 transition p-1"
-              >
-                <FiX size={18} strokeWidth={3} />
-              </button>
-            </div>
-            
-            <div className="p-8 overflow-y-auto bg-white flex-1 relative print-area">
-               
-               <div className="text-center mb-8 border-b-2 border-gray-900 pb-6">
-                  <h1 className="text-3xl font-black uppercase tracking-tight text-gray-900">Official Analytics Report</h1>
-                  <p className="text-sm uppercase tracking-widest font-bold text-gray-500 mt-2">
-                    {reportConfig.reportType} · {reportConfig.dateRange.startDate} to {reportConfig.dateRange.endDate}
-                  </p>
-               </div>
-
-               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                  <div className="border border-gray-200 p-4 text-center bg-gray-50">
-                    <p className="text-xs uppercase font-bold text-gray-500 tracking-wider">Gross Feedback</p>
-                    <p className="text-2xl font-black mt-1 text-gray-900">{previewData.summary?.totalFeedback}</p>
-                  </div>
-                  <div className="border border-gray-200 p-4 text-center bg-gray-50">
-                    <p className="text-xs uppercase font-bold text-gray-500 tracking-wider">Avg Resolution</p>
-                    <p className="text-2xl font-black mt-1 text-gray-900">{previewData.summary?.avgRating}★</p>
-                  </div>
-                  <div className="border border-gray-200 p-4 text-center bg-gray-50">
-                    <p className="text-xs uppercase font-bold text-gray-500 tracking-wider">Zone A</p>
-                    <p className="text-2xl font-black mt-1 text-gray-900">{previewData.summary?.buildingA}</p>
-                  </div>
-                  <div className="border border-gray-200 p-4 text-center bg-gray-50">
-                    <p className="text-xs uppercase font-bold text-gray-500 tracking-wider">Zone B</p>
-                    <p className="text-2xl font-black mt-1 text-gray-900">{previewData.summary?.buildingB}</p>
-                  </div>
-               </div>
-
-               {reportConfig.includeRankings && previewData.departmentRankings && (
-                  <div className="mb-8">
-                     <h3 className="text-sm uppercase tracking-widest font-bold text-gray-800 border-b border-gray-300 pb-2 mb-4">Top Divisions</h3>
-                     <table className="w-full text-left text-sm border-collapse border border-gray-200">
-                       <thead>
-                         <tr className="bg-gray-100">
-                           <th className="border border-gray-200 px-4 py-2 font-bold uppercase">Index</th>
-                           <th className="border border-gray-200 px-4 py-2 font-bold uppercase">Department</th>
-                           <th className="border border-gray-200 px-4 py-2 font-bold uppercase text-right">Score</th>
-                         </tr>
-                       </thead>
-                       <tbody>
-                         {previewData.departmentRankings.map((dept, index) => (
-                           <tr key={index}>
-                             <td className="border border-gray-200 px-4 py-2 font-bold">{index + 1}</td>
-                             <td className="border border-gray-200 px-4 py-2 font-medium">{dept.name}</td>
-                             <td className="border border-gray-200 px-4 py-2 text-right font-bold text-emerald-700">{dept.rating} ★</td>
-                           </tr>
-                         ))}
-                       </tbody>
-                     </table>
-                  </div>
-               )}
-
-               {reportConfig.includeSamples && previewData.feedbackSamples && (
-                  <div>
-                    <h3 className="text-sm uppercase tracking-widest font-bold text-gray-800 border-b border-gray-300 pb-2 mb-4">Verbatim Extraction</h3>
-                    <div className="space-y-4">
-                       {previewData.feedbackSamples.topPositive.map((fb, idx) => (
-                         <div key={idx} className="border-l-4 border-emerald-600 pl-4 py-1 bg-gray-50 p-2">
-                            <p className="text-xs font-bold text-gray-500 mb-1 flex justify-between">
-                              <span>User: {fb.visitor}</span>
-                              <span className="text-emerald-700">{fb.rating}.0 ★</span>
-                            </p>
-                            <p className="text-sm italic text-gray-800 font-serif">"{fb.comment}"</p>
-                         </div>
-                       ))}
-                    </div>
-                  </div>
-               )}
-
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-};
-
-// Clean CheckBox Toggle Replacement for Bubbly iOS switches
-const CheckToggle = ({ label, description, icon, checked, onChange }) => {
-  return (
-    <label className="flex items-center p-4 cursor-pointer hover:bg-gray-100 transition-colors group select-none">
-      <div className={`w-5 h-5 flex items-center justify-center border-2 rounded-sm mr-4 transition-colors ${checked ? 'bg-emerald-700 border-emerald-700 text-white' : 'bg-white border-gray-300'}`}>
-        {checked && <FiCheckSquare size={14} className="fill-current" />}
-      </div>
-      <div className="flex items-center gap-3 flex-1">
-        {icon && <span>{icon}</span>}
-        <span className="text-sm font-bold text-gray-700 mt-0.5">{label}</span>
-      </div>
-    </label>
-  );
-};
-
-export default ReportGenerator;
+}

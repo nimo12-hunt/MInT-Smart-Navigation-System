@@ -1,239 +1,411 @@
-import React, { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   FiMenu,
   FiX,
   FiGlobe,
-  FiCompass,
-  FiMapPin,
   FiChevronDown,
-  FiCheck,
+  FiHome,
+  FiCompass,
+  FiMessageCircle,
 } from "react-icons/fi";
 import { useLanguage } from "../../hooks/useLanguage";
+import { useT } from "../../hooks/useT";
+
+const T = {
+  navy: "#086976",
+  navyDark: "#086976",
+  navyLight: "#0a8494",
+  gold: "#C8961E",
+  goldLight: "#E8B84B",
+};
 
 const LANGUAGES = [
-  { code: "en", label: "English", flag: "🇺🇸" },
-  { code: "am", label: "አማርኛ", flag: "🇪🇹" },
-  { code: "om", label: "Oromoo", flag: "🇪🇹" },
-  { code: "so", label: "Soomaali", flag: "🇸🇴" },
-  { code: "ti", label: "ትግርኛ", flag: "🇪🇹" },
+  { code: "en", label: "English", native: "English", flag: "🇺🇸" },
+  { code: "am", label: "Amharic", native: "አማርኛ", flag: "🇪🇹" },
 ];
 
 const NAV_ITEMS = [
   {
-    path: "/",
-    label: "Home",
-    icon: "🏠",
-    activeColor: "from-emerald-500 to-emerald-600",
+    key: "home",
+    to: "/",
+    labelKey: "nav_home",
+    Icon: FiHome,
+    isActive: ({ pathname }) => pathname === "/",
   },
   {
-    path: "/departments",
-    label: "Departments",
-    icon: "🏢",
-    activeColor: "from-cyan-500 to-blue-600",
+    key: "sectors",
+    to: "/sectors",
+    labelKey: "nav_sectors",
+    Icon: FiCompass,
+    isActive: ({ pathname }) =>
+      pathname === "/sectors" || pathname.startsWith("/sector/"),
+  },
+  {
+    key: "feedback",
+    to: "/feedback",
+    labelKey: "nav_feedback",
+    Icon: FiMessageCircle,
+    isActive: ({ pathname }) => pathname === "/feedback",
   },
 ];
 
-const Header = () => {
+export default function Header() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { language, changeLanguage } = useLanguage();
+  const t = useT();
   const location = useLocation();
 
-  const isActive = (path) => location.pathname === path;
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const currentLang =
+    LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
 
   return (
-    <header className="sticky top-0 z-[100] bg-[#0F172A]/85 backdrop-blur-2xl border-b border-white/5 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-      {/* National Identity Bar - Precision Grade */}
-      <div className="h-[2.5px] flex w-full opacity-90">
-        <div className="flex-1 bg-[#009739]"></div>
-        <div className="flex-1 bg-[#FFD700]"></div>
-        <div className="flex-1 bg-[#EF3340]"></div>
+    <header
+      className="sticky top-0 z-[100] transition-all duration-300"
+      style={{
+        background: scrolled ? `rgba(8,105,118,0.97)` : T.navyDark,
+        backdropFilter: scrolled ? "blur(16px)" : "none",
+        boxShadow: scrolled ? "0 4px 40px rgba(8,105,118,0.55)" : "none",
+      }}
+    >
+      {/* Top gold accent line */}
+      <div
+        style={{
+          height: 2,
+          background: `linear-gradient(90deg, transparent, ${T.gold}, ${T.goldLight}, ${T.gold}, transparent)`,
+        }}
+      />
+
+      {/* Utility strip — desktop only */}
+      <div
+        className="hidden lg:block"
+        style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+      >
+        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between py-1.5">
+          <p
+            className="text-xs tracking-wide"
+            style={{ color: "rgba(255,255,255,0.30)" }}
+          >
+            {t("gov_title")}
+          </p>
+          <a
+            href="http://www.mint.gov.et"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-xs font-medium transition-all group"
+            style={{ color: "rgba(255,255,255,0.40)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = T.goldLight)}
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.color = "rgba(255,255,255,0.40)")
+            }
+          >
+            <FiGlobe size={10} />
+            www.mint.gov.et
+          </a>
+        </div>
       </div>
 
-      <div className="container mx-auto px-6">
-        <div className="flex justify-between items-center h-20">
-          {/* Logo Section - Tech Branding */}
-          <Link to="/" className="flex items-center gap-4 group">
-            <div className="relative">
-              <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-cyan-600 rounded-2xl flex items-center justify-center text-white shadow-[0_0_20px_rgba(16,185,129,0.3)] group-hover:shadow-emerald-500/50 transition-all duration-500 group-hover:rotate-6 border border-white/10">
-                <FiCompass className="text-2xl group-hover:scale-110 transition-transform" />
-              </div>
-              <div className="absolute -top-1 -right-1 w-4 h-4 bg-yellow-400 rounded-full border-[3px] border-[#0F172A] animate-pulse"></div>
+      {/* Main bar */}
+      <div className="max-w-7xl mx-auto px-4 lg:px-6">
+        <div className="flex items-center justify-between h-16 sm:h-[68px] gap-6">
+          {/* ── LOGO ── */}
+          <Link to="/" className="flex items-center gap-3 flex-shrink-0 group">
+            <div
+              className="flex items-center justify-center rounded-xl overflow-hidden flex-shrink-0 transition-all duration-200"
+              style={{
+                background: "rgba(255,255,255,0.07)",
+                border: "1px solid rgba(255,255,255,0.10)",
+                padding: "5px",
+              }}
+            >
+              <img
+                src="/ministry-logo.png"
+                alt="MINT"
+                className="h-8 sm:h-9 w-auto object-contain"
+              />
             </div>
-            <div className="flex flex-col">
-              <span className="font-black text-2xl text-white tracking-tighter leading-none">
-                MINT <span className="text-emerald-500">NAV</span>
-              </span>
-              <span className="text-[9px] text-slate-500 font-black uppercase tracking-[0.3em] mt-1">
-                Strategic Systems
-              </span>
+            <div className="min-w-0 leading-tight">
+              <div className="font-extrabold text-sm sm:text-base text-white tracking-tight">
+                MINT <span style={{ color: T.goldLight }}>Navigator</span>
+              </div>
+              <div
+                className="text-xs hidden sm:block mt-0.5"
+                style={{
+                  color: "rgba(255,255,255,0.32)",
+                  letterSpacing: "0.03em",
+                }}
+              >
+                {t("logo_subtitle")}
+              </div>
             </div>
           </Link>
 
-          {/* Desktop Navigation - Advanced Pill Style */}
-          <nav className="hidden lg:flex items-center bg-white/5 p-1.5 rounded-2xl border border-white/5 space-x-1">
-            {NAV_ITEMS.map((item) => {
-              const active = isActive(item.path);
+          {/* ── DESKTOP NAV ── */}
+          <nav className="hidden lg:flex items-center gap-0.5">
+            {NAV_ITEMS.map(({ key, to, labelKey, Icon, isActive }) => {
+              const active = isActive(location);
               return (
                 <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`
-                    relative px-6 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all duration-300
-                    flex items-center gap-3 group overflow-hidden
-                    ${active ? `bg-gradient-to-r ${item.activeColor} text-[#0F172A] shadow-lg shadow-emerald-500/20 scale-[1.02]` : "text-slate-400 hover:text-white hover:bg-white/5"}
-                  `}
+                  key={key}
+                  to={to}
+                  className="relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200"
+                  style={{
+                    color: active ? "#fff" : "rgba(255,255,255,0.52)",
+                    background: active
+                      ? "rgba(255,255,255,0.07)"
+                      : "transparent",
+                    letterSpacing: "0.09em",
+                    textTransform: "uppercase",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!active) {
+                      e.currentTarget.style.color = "#fff";
+                      e.currentTarget.style.background =
+                        "rgba(255,255,255,0.05)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!active) {
+                      e.currentTarget.style.color = "rgba(255,255,255,0.52)";
+                      e.currentTarget.style.background = "transparent";
+                    }
+                  }}
                 >
-                  <span
-                    className={`text-lg ${active ? "opacity-100" : "opacity-60 group-hover:scale-125 group-hover:opacity-100 transition-all"}`}
-                  >
-                    {item.icon}
-                  </span>
-                  <span className="relative z-10">{item.label}</span>
+                  <Icon size={13} />
+                  {t(labelKey)}
+                  {active && (
+                    <motion.span
+                      layoutId="nav-indicator"
+                      className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full"
+                      style={{ background: T.goldLight }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 400,
+                        damping: 30,
+                      }}
+                    />
+                  )}
                 </Link>
               );
             })}
-
-            <div className="h-6 w-[1px] bg-white/10 mx-2"></div>
-
-            {/* Premium Wayfinding Badge */}
-            <div
-              className="relative px-5 py-2.5 bg-slate-900 rounded-xl border border-emerald-500/20 flex items-center gap-3 group cursor-default
-                        shadow-lg shadow-emerald-500/5 group-hover:shadow-emerald-500/15 transition-all duration-300"
-            >
-              {/* Subtle gradient overlay for premium feel */}
-              <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/5 to-cyan-500/5 rounded-xl"></div>
-              <FiMapPin className="text-emerald-400 z-10" />
-              <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest z-10">
-                header.find your way
-              </span>
-            </div>
           </nav>
 
-          {/* RIGHT SECTION: PREMIUM DROPDOWN */}
-          <div className="flex items-center gap-4">
+          {/* ── RIGHT SIDE ── */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Language picker */}
             <div className="relative">
               <button
-                onClick={() => setIsLangOpen(!isLangOpen)}
-                aria-haspopup="listbox"
-                aria-expanded={isLangOpen}
-                className="flex items-center gap-3 bg-slate-900 border border-white/10 px-5 py-3 rounded-xl transition-all hover:border-emerald-500/40 group active:scale-95"
+                onClick={() => setIsLangOpen((o) => !o)}
+                className="flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-bold transition-all"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: `1.5px solid ${isLangOpen ? T.goldLight : "rgba(255,255,255,0.18)"}`,
+                  color: "#fff",
+                  letterSpacing: "0.02em",
+                  minWidth: 110,
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.borderColor = T.goldLight)
+                }
+                onMouseLeave={(e) => {
+                  if (!isLangOpen)
+                    e.currentTarget.style.borderColor = "rgba(255,255,255,0.18)";
+                }}
               >
-                <FiGlobe className="text-emerald-400 group-hover:rotate-180 transition-transform duration-700" />
-                <span className="text-xs font-black uppercase tracking-[0.2em] text-white">
-                  {language}
-                </span>
-                <FiChevronDown
-                  className={`text-slate-500 transition-transform duration-500 ${isLangOpen ? "rotate-180 text-emerald-400" : ""}`}
-                />
+                <span className="text-base leading-none">{currentLang.flag}</span>
+                <span className="flex-1 text-left">{currentLang.native}</span>
+                <motion.span
+                  animate={{ rotate: isLangOpen ? 180 : 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <FiChevronDown size={13} style={{ color: T.goldLight }} />
+                </motion.span>
               </button>
 
-              {/* Dropdown Overlay Menu - Futuristic Glass */}
-              {isLangOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setIsLangOpen(false)}
-                  ></div>
-
-                  <div className="absolute right-0 mt-4 w-64 bg-[#0F172A] border border-white/10 rounded-[1.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-20 overflow-hidden py-3 animate-in fade-in slide-in-from-top-4 backdrop-blur-3xl">
-                    <div className="px-5 py-2 mb-2">
-                      <p className="text-[9px] font-black text-slate-500 uppercase tracking-[0.4em]">
-                        System Locale / ቋንቋ
-                      </p>
-                    </div>
-
-                    <div className="px-2 space-y-1">
-                      {LANGUAGES.map((lang) => (
-                        <button
-                          key={lang.code}
-                          onClick={() => {
-                            changeLanguage(lang.code);
-                            setIsLangOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-4 py-4 rounded-xl transition-all ${
-                            language === lang.code
-                              ? "bg-emerald-500 text-[#0F172A]"
-                              : "text-slate-300 hover:bg-white/5 hover:text-white"
-                          }`}
-                        >
-                          <div className="flex items-center gap-4">
-                            <span className="text-2xl filter drop-shadow-md">
-                              {lang.flag}
-                            </span>
-                            <span className="font-bold text-xs uppercase tracking-widest">
-                              {lang.label}
-                            </span>
-                          </div>
-                          {language === lang.code && (
-                            <FiCheck className="text-lg animate-pulse" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
+              <AnimatePresence>
+                {isLangOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setIsLangOpen(false)}
+                    />
+                    <motion.div
+                      className="absolute right-0 mt-1.5 w-44 rounded-xl overflow-hidden z-20"
+                      style={{
+                        background: T.navyDark,
+                        border: `1.5px solid rgba(232,184,75,0.35)`,
+                        boxShadow: "0 16px 48px rgba(8,105,118,0.70)",
+                      }}
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      {LANGUAGES.map((lang, i) => {
+                        const isSelected = language === lang.code;
+                        return (
+                          <motion.button
+                            key={lang.code}
+                            onClick={() => {
+                              changeLanguage(lang.code);
+                              setIsLangOpen(false);
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all"
+                            style={{
+                              color: isSelected ? T.navyDark : "rgba(255,255,255,0.75)",
+                              background: isSelected ? T.goldLight : "transparent",
+                              borderBottom: i < LANGUAGES.length - 1
+                                ? "1px solid rgba(255,255,255,0.06)"
+                                : "none",
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!isSelected)
+                                e.currentTarget.style.background = "rgba(232,184,75,0.12)";
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isSelected)
+                                e.currentTarget.style.background = "transparent";
+                            }}
+                            initial={{ opacity: 0, x: -6 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: i * 0.04 }}
+                          >
+                            <span className="text-base leading-none">{lang.flag}</span>
+                            <span>{lang.native}</span>
+                          </motion.button>
+                        );
+                      })}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Mobile Menu Button - Minimalist */}
-            <button
-              className="lg:hidden w-12 h-12 rounded-2xl bg-white/5 hover:bg-white/10 transition-all flex items-center justify-center border border-white/10 text-white"
-              aria-label="Toggle Menu"
-              onClick={() => setIsOpen(!isOpen)}
+            {/* Mobile hamburger */}
+            <motion.button
+              className="lg:hidden w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{
+                background: "rgba(255,255,255,0.06)",
+                border: "1px solid rgba(255,255,255,0.09)",
+                color: "rgba(255,255,255,0.80)",
+              }}
+              onClick={() => setIsOpen((o) => !o)}
+              aria-label={t("toggle_menu")}
+              whileTap={{ scale: 0.92 }}
             >
-              {isOpen ? (
-                <FiX className="text-2xl" />
-              ) : (
-                <FiMenu className="text-2xl" />
-              )}
-            </button>
+              <AnimatePresence mode="wait">
+                {isOpen ? (
+                  <motion.span
+                    key="x"
+                    initial={{ rotate: -90, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: 90, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <FiX size={17} />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="menu"
+                    initial={{ rotate: 90, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: -90, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <FiMenu size={17} />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
           </div>
         </div>
 
-        {/* Mobile Menu Content - Advanced Slide */}
-        {isOpen && (
-          <div className="lg:hidden py-6 border-t border-white/5 animate-in slide-in-from-top-8 duration-500">
-            <nav className="flex flex-col space-y-3">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  onClick={() => setIsOpen(false)}
-                  className={`flex items-center gap-4 px-6 py-4 rounded-2xl transition-all ${
-                    isActive(item.path)
-                      ? `bg-gradient-to-r ${item.activeColor} text-[#0F172A] font-black`
-                      : "text-slate-400 bg-white/5"
-                  }`}
+        {/* ── MOBILE MENU ── */}
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              className="lg:hidden pb-4"
+              style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <nav className="flex flex-col gap-1 pt-3">
+                {NAV_ITEMS.map(({ key, to, labelKey, Icon, isActive }, i) => {
+                  const active = isActive(location);
+                  return (
+                    <motion.div
+                      key={key}
+                      initial={{ opacity: 0, x: -14 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: i * 0.06 }}
+                    >
+                      <Link
+                        to={to}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold uppercase transition-all"
+                        style={{
+                          color: active ? "#fff" : "rgba(255,255,255,0.55)",
+                          background: active
+                            ? "rgba(200,150,30,0.10)"
+                            : "transparent",
+                          borderLeft: active
+                            ? `3px solid ${T.gold}`
+                            : "3px solid transparent",
+                          letterSpacing: "0.09em",
+                        }}
+                      >
+                        <Icon size={15} />
+                        {t(labelKey)}
+                      </Link>
+                    </motion.div>
+                  );
+                })}
+                {/* Mobile language switcher */}
+                <div
+                  className="flex gap-2 px-4 pt-2 border-t mt-2"
+                  style={{ borderColor: "rgba(255,255,255,0.07)" }}
                 >
-                  <span className="text-2xl">{item.icon}</span>
-                  <span className="uppercase tracking-widest text-xs font-black">
-                    {item.label}
-                  </span>
-                </Link>
-              ))}
-            </nav>
-          </div>
-        )}
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.code}
+                      onClick={() => {
+                        changeLanguage(lang.code);
+                        setIsOpen(false);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold flex-1 justify-center"
+                      style={{
+                        background:
+                          language === lang.code
+                            ? "rgba(200,150,30,0.15)"
+                            : "rgba(255,255,255,0.05)",
+                        border: `1px solid ${language === lang.code ? T.gold : "rgba(255,255,255,0.08)"}`,
+                        color:
+                          language === lang.code
+                            ? T.goldLight
+                            : "rgba(255,255,255,0.55)",
+                      }}
+                    >
+                      <span>{lang.flag}</span>
+                      <span>{lang.native}</span>
+                    </button>
+                  ))}
+                </div>
+              </nav>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-
-      {/* --- DO NOT TOUCH: HIDDEN TRANSLATE ELEMENTS --- */}
-      <div
-        id="google_translate_element"
-        style={{ visibility: "hidden", position: "absolute", top: "-9999px" }}
-      ></div>
-
-      <style>{`
-        .goog-te-banner-frame, .goog-te-balloon-frame, .goog-te-gadget-icon,
-        .goog-te-gadget-simple img, .skiptranslate, #goog-gt-tt { 
-          display: none !important; 
-        }
-        body { top: 0px !important; }
-        .goog-te-gadget { color: transparent !important; font-size: 0 !important; }
-      `}</style>
     </header>
   );
-};
-
-export default Header;
+}

@@ -1,9 +1,55 @@
 import API from "./api";
+import { cache } from "./cache";
+
+const appendIfDefined = (formData, key, value) => {
+  if (value === undefined || value === null) return;
+  formData.append(key, value);
+};
+
+const buildDepartmentFormData = (departmentData = {}) => {
+  const formData = new FormData();
+  const nestedKeys = ["name", "description", "directions", "services"];
+  const fileKeys = ["departmentImageFile", "headImageFile"];
+
+  Object.entries(departmentData).forEach(([key, value]) => {
+    if (fileKeys.includes(key)) return;
+
+    if (nestedKeys.includes(key)) {
+      appendIfDefined(formData, key, JSON.stringify(value || {}));
+      return;
+    }
+
+    if (Array.isArray(value)) {
+      appendIfDefined(formData, key, JSON.stringify(value));
+      return;
+    }
+
+    appendIfDefined(formData, key, value);
+  });
+
+  if (departmentData.departmentImageFile) {
+    formData.append("departmentImage", departmentData.departmentImageFile);
+  }
+
+  if (departmentData.headImageFile) {
+    formData.append("headImage", departmentData.headImageFile);
+  }
+
+  return formData;
+};
 
 export const departmentService = {
   // Get all departments with optional filters
   getAll: async (params = {}) => {
     try {
+      // Cache only the plain no-filter call used by public pages
+      const hasParams = Object.keys(params).length > 0;
+      if (!hasParams) {
+        return await cache.fetch("departments:all", async () => {
+          const { data } = await API.get("/departments", { params });
+          return data;
+        });
+      }
       const { data } = await API.get("/departments", { params });
       return data;
     } catch (error) {
@@ -56,10 +102,14 @@ export const departmentService = {
     }
   },
 
-  // Create new department (admin only)
+  // Invalidate cache on write operations so fresh data is fetched
   create: async (departmentData) => {
     try {
-      const { data } = await API.post("/departments", departmentData);
+      const formData = buildDepartmentFormData(departmentData);
+      const { data } = await API.post("/departments", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      cache.invalidate("departments:all");
       return data;
     } catch (error) {
       console.error("Error creating department:", error);
@@ -70,7 +120,11 @@ export const departmentService = {
   // Update department (admin only)
   update: async (id, departmentData) => {
     try {
-      const { data } = await API.put(`/departments/${id}`, departmentData);
+      const formData = buildDepartmentFormData(departmentData);
+      const { data } = await API.put(`/departments/${id}`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      cache.invalidate("departments:all");
       return data;
     } catch (error) {
       console.error("Error updating department:", error);
@@ -82,6 +136,7 @@ export const departmentService = {
   delete: async (id) => {
     try {
       const { data } = await API.delete(`/departments/${id}`);
+      cache.invalidate("departments:all");
       return data;
     } catch (error) {
       console.error("Error deleting department:", error);

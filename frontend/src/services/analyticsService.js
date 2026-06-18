@@ -69,6 +69,17 @@ export const analyticsService = {
     }
   },
 
+  // Add a threaded reply (analyst reply visible to sector manager)
+  addReply: async (id, text) => {
+    try {
+      const { data } = await API.post(`/feedback/${id}/reply`, { text });
+      return data;
+    } catch (error) {
+      console.error("Error adding reply:", error);
+      throw error;
+    }
+  },
+
   // Assign feedback to analyst
   assignFeedback: async (feedbackId, analystId) => {
     try {
@@ -145,6 +156,56 @@ export const analyticsService = {
       return data;
     } catch (error) {
       console.error("Error fetching feedback analytics:", error);
+      throw error;
+    }
+  },
+
+  // Send performance alert to a sector manager
+  sendAlert: async (sectorId, message, departmentName, rating, responseRate) => {
+    try {
+      const { data } = await API.post("/sector/alerts/send", {
+        sectorId,
+        message,
+        departmentName,
+        rating,
+        responseRate,
+      });
+      return data;
+    } catch (error) {
+      console.error("Error sending alert:", error);
+      throw error;
+    }
+  },
+
+  // Get sector manager alerts
+  getMyAlerts: async () => {
+    try {
+      const { data } = await API.get("/sector/alerts/my");
+      return data;
+    } catch (error) {
+      console.error("Error fetching alerts:", error);
+      throw error;
+    }
+  },
+
+  // Mark alert as read
+  markAlertRead: async (alertId) => {
+    try {
+      const { data } = await API.put(`/sector/alerts/${alertId}/read`);
+      return data;
+    } catch (error) {
+      console.error("Error marking alert read:", error);
+      throw error;
+    }
+  },
+
+  // Mark all alerts read
+  markAllAlertsRead: async () => {
+    try {
+      const { data } = await API.put("/sector/alerts/read-all");
+      return data;
+    } catch (error) {
+      console.error("Error marking all alerts read:", error);
       throw error;
     }
   },

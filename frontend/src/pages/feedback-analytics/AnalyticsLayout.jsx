@@ -1,246 +1,226 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  FiHome,
-  FiAward,
-  FiInbox,
-  FiFileText,
-  FiBarChart2,
-  FiLogOut,
-  FiMenu,
-  FiX,
-  FiBell,
-  FiUser,
-  FiShield
+  FiGrid, FiAward, FiInbox, FiFileText,
+  FiLogOut, FiMenu, FiX, FiBell, FiSettings,
+  FiUser, FiChevronRight,
 } from "react-icons/fi";
 import { analyticsService } from "../../services/analyticsService";
 
-const AnalyticsLayout = () => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
+const T = {
+  navy: "#086976", navyDark: "#071E35", navyLight: "#1C3F65",
+  gold: "#C8961E", goldLight: "#E8B84B",
+  surface: "#F0F4FA", border: "#D8E2EF",
+};
+
+const MENU = [
+  { path: "/feedback-analytics",           icon: FiGrid,     label: "Overview",        desc: "Dashboard & KPIs" },
+  { path: "/feedback-analytics/rankings",  icon: FiAward,    label: "Rankings & Flags",desc: "Performance & Alerts" },
+  { path: "/feedback-analytics/inbox",     icon: FiInbox,    label: "Feedback Inbox",  desc: "All Submissions", badge: true },
+  { path: "/feedback-analytics/reports",   icon: FiFileText, label: "Reports",         desc: "Export & Schedule" },
+  { path: "/feedback-analytics/settings",  icon: FiSettings, label: "Settings",        desc: "Profile" },
+];
+
+export default function AnalyticsLayout() {
+  const [open, setOpen]       = useState(false);
+  const [pending, setPending] = useState(0);
+  const [pendingSeen, setPendingSeen] = useState(false);
+  const [user, setUser]       = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Polling / fetching for real notifications
+  const displayPending = pendingSeen ? 0 : pending;
+
+  const handleBellClick = () => {
+    setPendingSeen(true);
+    navigate("/feedback-analytics/inbox");
+  };
+
   useEffect(() => {
-    fetchPendingNotifications();
-    // Set up a simple interval to check for new feedback every 60 seconds
-    const intervalId = setInterval(fetchPendingNotifications, 60000);
-    return () => clearInterval(intervalId);
+    try { setUser(JSON.parse(localStorage.getItem("adminUser") || "null")); } catch(_) {}
   }, []);
 
-  const fetchPendingNotifications = async () => {
-    try {
-      // Fetch only 1 item just to get the 'total' pagination count of pending status
-      const response = await analyticsService.getInbox({ status: 'pending', limit: 1 });
-      
-      if (response && response.pagination && typeof response.pagination.total === 'number') {
-        setPendingCount(response.pagination.total);
-      } else if (response && Array.isArray(response.data)) {
-        // Fallback if pagination is missing but data array exists
-        const manualCount = response.data.filter(f => !f?.response).length;
-        setPendingCount(manualCount || 0);
-      } else {
-        setPendingCount(0);
-      }
-    } catch (error) {
-       // Silently catch so we don't spam red errors on the screen if the server reconnects
-       console.error("Polling issue: Could not fetch pending count", error);
-       setPendingCount(0);
-    }
-  };
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await analyticsService.getInbox({ status: "pending", limit: 1 });
+        const newCount = res?.pagination?.total || 0;
+        if (newCount > pending) setPendingSeen(false); // new items arrived
+        setPending(newCount);
+      } catch(_) { setPending(0); }
+    };
+    load();
+    const id = setInterval(load, 60000);
+    return () => clearInterval(id);
+  }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem("adminToken");
+  const logout = () => {
     localStorage.removeItem("adminAuthenticated");
-    navigate("/admin");
+    localStorage.removeItem("adminToken");
+    localStorage.removeItem("adminUser");
+    navigate("/admin/login");
   };
 
-  const menuItems = [
-    {
-      path: "/feedback-analytics",
-      icon: FiHome,
-      label: "Executive Summary",
-    },
-    {
-      path: "/feedback-analytics/rankings",
-      icon: FiAward,
-      label: "Department Rankings",
-    },
-    {
-      path: "/feedback-analytics/inbox",
-      icon: FiInbox,
-      label: "Case Management",
-      badge: pendingCount, // REAL Data!
-    },
-    {
-      path: "/feedback-analytics/reports",
-      icon: FiFileText,
-      label: "Data & Export",
-    },
-    {
-      path: "/feedback-analytics/insights",
-      icon: FiBarChart2,
-      label: "Deep Insights",
-    },
-  ];
+  const isActive = (path) =>
+    path === "/feedback-analytics"
+      ? location.pathname === path
+      : location.pathname.startsWith(path);
+
+  const pageTitle = MENU.find(m => isActive(m.path))?.label || "Feedback Manager";
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex text-gray-900 font-sans selection:bg-emerald-200">
-      
-      {/* Sidebar - Sharp, Official Government Look */}
-      <div
-        className={`
-          fixed md:static inset-y-0 left-0 transform bg-slate-900
-          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} 
-          md:translate-x-0 transition-transform duration-300 ease-in-out
-          z-30 w-72 flex flex-col shadow-2xl md:shadow-none border-r border-slate-800
-        `}
-      >
-        {/* Flag Header */}
-        <div className="flex h-1.5 w-full">
-            <div className="flex-1 bg-[#078930]"></div>
-            <div className="flex-1 bg-[#FCDD09]"></div>
-            <div className="flex-1 bg-[#DA121A]"></div>
+    <div className="min-h-screen flex" style={{ background: T.surface }}>
+
+      {/* ── SIDEBAR ── */}
+      <aside className={`
+        fixed md:static inset-y-0 left-0 z-30 w-72 flex flex-col
+        transition-transform duration-300
+        ${open ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
+      `} style={{ background: T.navyDark }}>
+
+        {/* Gold accent top */}
+        <div style={{ height: 3, background: `linear-gradient(90deg, ${T.gold}, ${T.goldLight}, ${T.gold})` }} />
+
+        {/* Brand */}
+        <div className="px-5 py-5 border-b" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+          <Link to="/feedback-analytics" onClick={() => setOpen(false)} className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
+              style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>
+              📊
+            </div>
+            <div>
+              <div className="font-bold text-white text-sm leading-tight">
+                MINT <span style={{ color: T.goldLight }}>Feedback</span>
+              </div>
+              <div className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.38)" }}>
+                General Feedback Manager
+              </div>
+            </div>
+          </Link>
         </div>
 
-        {/* Agency Title */}
-        <div className="px-6 py-8 border-b border-white/10 bg-black/20">
+        {/* User card */}
+        <div className="mx-4 mt-4 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)" }}>
           <div className="flex items-center gap-3">
-            <FiShield className="text-emerald-500 text-3xl" />
-            <div>
-              <h1 className="text-xl font-black text-white tracking-widest uppercase">M.IN.T</h1>
-              <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-widest mt-0.5">Analytics Bureau</p>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0"
+              style={{ background: `linear-gradient(135deg, ${T.gold}, ${T.goldLight})`, color: T.navyDark }}>
+              {user?.name?.charAt(0) || user?.username?.charAt(0) || "M"}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-white truncate">{user?.name || "Manager"}</div>
+              <div className="text-xs truncate" style={{ color: T.goldLight }}>General Feedback Manager</div>
             </div>
           </div>
         </div>
 
-        {/* Logged in User Profile Strip */}
-        <div className="px-6 py-4 bg-white/5 border-b border-white/5 flex items-center gap-3">
-          <div className="w-10 h-10 bg-slate-800 border border-slate-600 flex items-center justify-center text-emerald-500">
-            <FiUser strokeWidth={2} />
-          </div>
-          <div>
-            <p className="text-sm font-bold text-white uppercase tracking-wider">Duty Officer</p>
-            <p className="text-[10px] text-slate-400 uppercase tracking-widest">ID: FA-9042</p>
-          </div>
-        </div>
-
-        {/* Dynamic Navigation */}
-        <nav className="flex-1 px-4 py-8 space-y-1.5 overflow-y-auto">
-          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4 px-2">System Modules</p>
-          {menuItems.map((item) => {
+        {/* Nav */}
+        <nav className="flex-1 px-4 mt-5 space-y-1 overflow-y-auto">
+          <p className="text-xs font-bold uppercase mb-3 px-2" style={{ color: "rgba(255,255,255,0.25)", letterSpacing: "0.14em" }}>
+            Navigation
+          </p>
+          {MENU.map(item => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path !== "/feedback-analytics" && location.pathname.startsWith(item.path));
-            
+            const active = isActive(item.path);
             return (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={() => setSidebarOpen(false)}
-                className={`
-                  flex items-center gap-3 px-4 py-3 rounded text-sm font-bold uppercase tracking-wider transition-all
-                  ${isActive 
-                    ? "bg-emerald-700 text-white border-l-4 border-emerald-400" 
-                    : "text-slate-300 hover:bg-white/5 hover:text-emerald-400 border-l-4 border-transparent"
-                  }
-                `}
-              >
-                <Icon size={18} className={isActive ? "text-emerald-300" : "text-slate-500"} />
-                <div className="flex-1">{item.label}</div>
-                
-                {/* Dynamically inserted badge based on State */}
-                {item.badge > 0 && (
-                  <span className={`text-[10px] px-2 py-0.5 rounded font-black ${isActive ? 'bg-red-500 text-white' : 'bg-red-500/20 text-red-400'}`}>
-                    {item.badge}
-                  </span>
-                )}
+              <Link key={item.path} to={item.path} onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all"
+                style={{
+                  background: active ? "rgba(200,150,30,0.15)" : "transparent",
+                  border: active ? `1px solid rgba(200,150,30,0.25)` : "1px solid transparent",
+                  color: active ? T.goldLight : "rgba(255,255,255,0.60)",
+                }}
+                onMouseEnter={e => { if (!active) e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+                onMouseLeave={e => { if (!active) e.currentTarget.style.background = "transparent"; }}>
+                <Icon size={16} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold">{item.label}</span>
+                    {item.badge && displayPending > 0 && (
+                      <span className="text-xs font-bold px-1.5 py-0.5 rounded-full"
+                        style={{ background: "#EF4444", color: "#fff", minWidth: 18, textAlign: "center" }}>
+                        {displayPending > 99 ? "99+" : displayPending}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.30)" }}>{item.desc}</div>
+                </div>
+                {active && <FiChevronRight size={13} style={{ color: T.goldLight }} />}
               </Link>
             );
           })}
         </nav>
 
-        {/* Official Footer / Log out */}
-        <div className="p-4 border-t border-white/10 bg-black/20">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-between px-4 py-3 rounded bg-red-900/40 text-red-400 hover:bg-red-800 hover:text-white transition-colors uppercase text-xs font-bold tracking-widest"
-          >
-            <span>Terminate Session</span>
-            <FiLogOut />
+        {/* Logout */}
+        <div className="p-4 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+          <button onClick={logout}
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all"
+            style={{ background: "rgba(239,68,68,0.10)", color: "#FCA5A5", border: "1px solid rgba(239,68,68,0.20)" }}
+            onMouseEnter={e => { e.currentTarget.style.background = "rgba(239,68,68,0.25)"; }}
+            onMouseLeave={e => { e.currentTarget.style.background = "rgba(239,68,68,0.10)"; }}>
+            <FiLogOut size={15} /> Sign Out
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-screen overflow-hidden">
-        
-        {/* Top Navbar */}
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-8 z-10 sticky top-0 shadow-sm flex-shrink-0">
-          {/* Mobile Menu Toggle */}
-          <button 
-            onClick={() => setSidebarOpen(true)}
-            className="md:hidden text-gray-900 hover:text-emerald-700"
-          >
-            <FiMenu size={24} />
-          </button>
+      {/* ── MAIN ── */}
+      <div className="flex-1 flex flex-col min-w-0">
 
-          {/* Module Tite (Desktop) */}
-          <div className="hidden md:flex items-center gap-3">
-             <div className="h-4 w-4 bg-emerald-700 rounded-sm"></div>
-             <span className="font-bold text-gray-900 uppercase tracking-widest text-sm">Central Feedback Engine</span>
-             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-widest border border-emerald-300">
-               Active
-             </span>
+        {/* Top bar */}
+        <header className="sticky top-0 z-20 flex items-center justify-between px-5 py-3"
+          style={{ background: "#fff", borderBottom: `1px solid ${T.border}`, boxShadow: "0 1px 12px rgba(11,42,74,0.06)" }}>
+          <div className="flex items-center gap-3">
+            <button className="md:hidden p-2 rounded-lg" style={{ background: T.surface }}
+              onClick={() => setOpen(!open)}>
+              {open ? <FiX size={18} /> : <FiMenu size={18} />}
+            </button>
+            <div>
+              <h1 className="text-base font-bold" style={{ color: T.navy }}>{pageTitle}</h1>
+              <p className="text-xs" style={{ color: "#8896A6" }}>General Feedback Manager Portal</p>
+            </div>
           </div>
-
-          {/* Right Side Tools */}
-          <div className="flex items-center gap-6 ml-auto">
-            
-            {/* Real Notification Bell */}
-            <button 
-              onClick={() => navigate('/feedback-analytics/inbox')}
-              className="relative p-1 text-gray-500 hover:text-gray-900 transition-colors focus:outline-none group"
-              title="Inbox Alerts"
-            >
-              <FiBell size={22} className="group-hover:fill-emerald-700 group-hover:text-emerald-700 transition" />
-              {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-red-600 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-sm border-2 border-white ring-2 ring-red-200 animate-pulse">
-                  {pendingCount > 99 ? '99+' : pendingCount}
+          <div className="flex items-center gap-3">
+            <button onClick={handleBellClick}
+              className="relative p-2 rounded-xl transition-colors"
+              style={{ background: T.surface }}
+              onMouseEnter={e => (e.currentTarget.style.background = T.border)}
+              onMouseLeave={e => (e.currentTarget.style.background = T.surface)}>
+              <FiBell size={17} style={{ color: T.navy }} />
+              {displayPending > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 text-xs font-bold rounded-full flex items-center justify-center"
+                  style={{ background: "#EF4444", color: "#fff", fontSize: 9 }}>
+                  {displayPending > 9 ? "9+" : displayPending}
                 </span>
               )}
             </button>
-
-            {/* Admin Block */}
-            <div className="flex items-center gap-3 border-l border-gray-200 pl-6 cursor-default">
-              <div className="text-right hidden sm:block">
-                <p className="text-xs font-bold text-gray-900 uppercase tracking-widest">Duty Officer</p>
-                <p className="text-[10px] text-emerald-700 font-bold uppercase">System Admin</p>
+            <Link to="/feedback-analytics/settings"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl"
+              style={{ background: T.surface, border: `1px solid ${T.border}` }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs"
+                style={{ background: `linear-gradient(135deg, ${T.navy}, ${T.navyLight})`, color: T.goldLight }}>
+                {user?.name?.charAt(0) || "M"}
               </div>
-              <div className="w-9 h-9 bg-gray-100 border border-gray-300 flex items-center justify-center text-gray-600 rounded">
-                <FiUser />
-              </div>
-            </div>
+              <span className="hidden sm:block text-xs font-semibold" style={{ color: T.navy }}>
+                {user?.name || "Manager"}
+              </span>
+            </Link>
           </div>
         </header>
 
-        {/* Scrollable Workspace View */}
-        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-[#F8F9FA] p-4 md:p-8">
-          <div className="max-w-7xl mx-auto">
-            <Outlet />
-          </div>
+        {/* Page content */}
+        <main className="flex-1 p-5 md:p-7 overflow-auto">
+          <Outlet />
         </main>
       </div>
 
-      {/* Mobile Sidebar Overlay */}
-      {sidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-20 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      {/* Mobile overlay */}
+      <AnimatePresence>
+        {open && (
+          <motion.div className="fixed inset-0 bg-black/50 z-20 md:hidden"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setOpen(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
-};
-
-export default AnalyticsLayout;
+}

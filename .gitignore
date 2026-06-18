@@ -16,12 +16,9 @@ yarn-error.log*
 *.log
 
 # Vite-specific
-
 .vite/
 .vscode/
-
 # Editor directories and files
-
 .idea/
 .vs/
 *.suo
@@ -31,12 +28,10 @@ yarn-error.log*
 *.bak
 *.pyc
 *.swp
-*
-.cache/
+*.cache/
 .nyc_output/
 coverage/
 .tmp/
-
 # If you have a separate client and server folder, you might need to add these inside each:
 # For example, if your client is in `client/` and server in `server/`:
 # client/node_modules/

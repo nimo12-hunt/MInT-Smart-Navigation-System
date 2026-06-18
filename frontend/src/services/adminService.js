@@ -36,4 +36,14 @@ export const adminService = {
       throw error;
     }
   },
+
+  logout: async () => {
+    try {
+      const { data } = await API.post("/admin/logout");
+      return data;
+    } catch (error) {
+      console.error("Logout error:", error.response?.data || error.message);
+      throw error;
+    }
+  },
 };
